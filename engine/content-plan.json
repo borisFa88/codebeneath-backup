@@ -689,8 +689,9 @@
         "/category/languages/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "published",
+      "auto": true,
+      "meta_description": "Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code."
     },
     {
       "id": "linux-seccomp-system-call-filtering-sandbox",
@@ -807,6 +808,249 @@
       "internal_links": [
         "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html",
         "/nonJava/go-lang.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "tcp-listen-backlog-syn-queue-overflow",
+      "cluster": "sockets",
+      "title": "TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up",
+      "slug": "tcp-listen-backlog-syn-queue-overflow",
+      "target_keyword": "tcp listen backlog syn queue overflow example",
+      "intent": "Understand why TCP connections fail even when the server is idle, how the kernel backlog queue works, and how to tune it",
+      "competitors": [
+        "stackoverflow.com",
+        "man7.org",
+        "kernel.org"
+      ],
+      "beat_strategy": "Full runnable server and client code in Go and Python showing backlog exhaustion, /proc tuning commands, netstat inspection, and step-by-step kernel behavior with timing diagrams",
+      "internal_links": [
+        "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html",
+        "/recommendedTools/linux-strace-debug-system-call-errors.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "udp-connect-socket-filtering-example",
+      "cluster": "sockets",
+      "title": "UDP Socket Connect and Filtering: Sending to Unconnected Endpoints",
+      "slug": "udp-connect-socket-filtering-example",
+      "target_keyword": "udp connect socket filtering icmp unreachable example",
+      "intent": "Learn when to call connect() on UDP sockets, how it filters incoming datagrams, and how ICMP errors propagate differentl",
+      "competitors": [
+        "man7.org",
+        "beej.us",
+        "linux-kernel-labs.github.io"
+      ],
+      "beat_strategy": "Full runnable UDP echo client and server in C and Go, showing difference between connected and unconnected sockets, ICMP error handling, and strace output with syscall arguments",
+      "internal_links": [
+        "/notOnlyHttp/udp-datagram-size-fragmentation-example.html",
+        "/recommendedTools/linux-strace-debug-system-call-errors.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "so-linger-socket-option-close-behavior",
+      "cluster": "sockets",
+      "title": "SO_LINGER Socket Option and Lingering Data on Close",
+      "slug": "so-linger-socket-option-close-behavior",
+      "target_keyword": "so linger socket option data loss close example golang c",
+      "intent": "Understand how SO_LINGER delays or discards unsent data, when FIN waits in TIME_WAIT, and how it affects graceful shutdo",
+      "competitors": [
+        "man7.org",
+        "stackoverflow.com"
+      ],
+      "beat_strategy": "Full working code in Go and C showing SO_LINGER behavior, netstat TIME_WAIT states, packet capture with tcpdump, and comparison table of linger values vs data loss risk",
+      "internal_links": [
+        "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html",
+        "/recommendedTools/linux-strace-debug-system-call-errors.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "http-options-method-cors-preflight-example",
+      "cluster": "http",
+      "title": "HTTP OPTIONS Method and CORS Preflight Requests Decoded",
+      "slug": "http-options-method-cors-preflight-example",
+      "target_keyword": "http options cors preflight request example implementation",
+      "intent": "Learn when browsers send OPTIONS, what headers trigger preflight, and how to correctly handle simple vs complex CORS req",
+      "competitors": [
+        "MDN",
+        "developer.mozilla.org",
+        "w3.org"
+      ],
+      "beat_strategy": "Runnable Go and Python HTTP server showing real preflight flows, curl examples forcing preflight, comparison of simple vs complex requests, common CORS config mistakes, and browser network tab walkthrough",
+      "internal_links": [
+        "/handlingHttpRequest/http-100-continue-expect-header-example.html",
+        "/category/http/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "http-etag-conditional-request-304-example",
+      "cluster": "http",
+      "title": "HTTP ETag and Conditional Requests: If-None-Match and 304 Responses",
+      "slug": "http-etag-conditional-request-304-example",
+      "target_keyword": "http etag if-none-match 304 not modified example",
+      "intent": "Master ETag generation, validation logic, and how clients use If-None-Match to reduce bandwidth and server load",
+      "competitors": [
+        "MDN",
+        "MDN web docs"
+      ],
+      "beat_strategy": "Full Go or Python server with ETag generation, curl examples showing request cycles, timing measurements showing bandwidth savings, gotcha list (weak vs strong ETags, when 304 is wrong), and comparison table",
+      "internal_links": [
+        "/handlingHttpRequest/how-to-read-dynamic-http-type.html",
+        "/category/http/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "java-reflection-method-invoke-performance-overhead",
+      "cluster": "languages",
+      "title": "Java Reflection Performance Pitfalls: Method Invoke vs Direct Call Overhead",
+      "slug": "java-reflection-method-invoke-performance-overhead",
+      "target_keyword": "java reflection method invoke performance overhead benchmark example",
+      "intent": "Quantify reflection overhead, understand why Method.invoke() is slow, and learn caching and MethodHandle alternatives",
+      "competitors": [
+        "baeldung.com",
+        "dzone.com"
+      ],
+      "beat_strategy": "Full JMH microbenchmark code showing reflection vs direct calls, MethodHandle optimization, caching strategies with real numbers, GC pressure analysis, and comparison table of approaches",
+      "internal_links": [
+        "/category/languages/",
+        "/nonJava/jvm-garbage-collection-explained.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "go-channel-goroutine-leak-detection-example",
+      "cluster": "languages",
+      "title": "Go Channels and Goroutine Leaks: Detecting Blocked Send and Receive",
+      "slug": "go-channel-goroutine-leak-detection-example",
+      "target_keyword": "go channel goroutine leak blocked send receive example",
+      "intent": "Identify goroutine leaks caused by blocked channels, debug with pprof, and fix with done channels or buffering",
+      "competitors": [
+        "dave.cheney.net",
+        "golang.org blog"
+      ],
+      "beat_strategy": "Full Go code showing common leak patterns (unbuffered sends, missing receivers), pprof heap and goroutine profiling output, runnable memory leak detector, and step-by-step fix walkthrough",
+      "internal_links": [
+        "/nonJava/goroutines-vs-os-threads.html",
+        "/nonJava/go-defer-order-stack-unwinding.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "python-context-manager-resource-cleanup-internals",
+      "cluster": "languages",
+      "title": "Python Context Managers and Resource Cleanup: With Statement Internals",
+      "slug": "python-context-manager-resource-cleanup-internals",
+      "target_keyword": "python context manager with statement __enter__ __exit__ example",
+      "intent": "Build custom context managers, understand __enter__ and __exit__ control flow, and handle exceptions during cleanup",
+      "competitors": [
+        "realpython.com",
+        "python docs"
+      ],
+      "beat_strategy": "Full Python code with 3 custom context manager examples, exception flow diagrams, asynccontextmanager for async resources, common gotchas (exception suppression, cleanup order), and comparison vs try-finally",
+      "internal_links": [
+        "/nonJava/python-asyncio-run-in-executor-threading.html",
+        "/category/languages/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "spring-request-context-holder-async-threadlocal",
+      "cluster": "spring",
+      "title": "Spring RequestContextHolder and Thread-Local Gotchas in Async Handlers",
+      "slug": "spring-request-context-holder-async-threadlocal",
+      "target_keyword": "spring requestcontextholder thread local async task example",
+      "intent": "Understand RequestContextHolder thread binding, why it fails in async handlers, and how to safely propagate context",
+      "competitors": [
+        "baeldung.com",
+        "spring.io docs"
+      ],
+      "beat_strategy": "Full Spring Boot code showing RequestContextHolder access in sync vs async handlers, context propagation patterns, comparison table of solutions (TaskDecorator, context inheritance), and debugging with logging",
+      "internal_links": [
+        "/springAlternatives/spring-boot-deferredresult-async-timeout.html",
+        "/category/spring-alternatives/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "linux-inode-file-descriptor-leak-detection",
+      "cluster": "security",
+      "title": "Linux Inode and File Descriptor Leaks: Detecting Open Files and Sockets",
+      "slug": "linux-inode-file-descriptor-leak-detection",
+      "target_keyword": "linux inode leak file descriptor limit detection example",
+      "intent": "Monitor inode usage, detect which processes leak file descriptors, and use lsof and /proc to track down leaks",
+      "competitors": [
+        "stackoverflow.com",
+        "serverfault.com"
+      ],
+      "beat_strategy": "Shell scripts using lsof, fuser, /proc/[pid]/fd inspection, runnable memory leak program, before-after measurements, common sources (sockets, temp files, logging), and monitoring dashboard script",
+      "internal_links": [
+        "/programmerStories/linux-file-descriptor-limits-socket-leaks.html",
+        "/recommendedTools/linux-strace-debug-system-call-errors.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "tls-certificate-chain-validation-root-ca-store",
+      "cluster": "security",
+      "title": "TLS Certificate Chain Validation and Root CA Store Locations",
+      "slug": "tls-certificate-chain-validation-root-ca-store",
+      "target_keyword": "tls certificate chain validation root ca store location example",
+      "intent": "Validate certificate chains, understand root CA storage on different OSs, and troubleshoot cert validation errors",
+      "competitors": [
+        "MDN",
+        "curl.se docs"
+      ],
+      "beat_strategy": "Go and Python code fetching HTTPS with custom CA stores, root CA locations on Linux/macOS/Windows, openssl command walkthrough, common errors (self-signed, expired, wrong CN), and system cert store comparison table",
+      "internal_links": [
+        "/programmerStories/tls-mtls-handshake-explained.html",
+        "/category/security/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "tcpdump-capture-tcp-handshake-inspection",
+      "cluster": "tools",
+      "title": "Using tcpdump to Capture and Inspect TCP Three-Way Handshake",
+      "slug": "tcpdump-capture-tcp-handshake-inspection",
+      "target_keyword": "tcpdump tcp three way handshake syn ack example",
+      "intent": "Capture and analyze TCP handshakes, understand SYN, SYN-ACK, ACK flags, and troubleshoot connection issues with packet d",
+      "competitors": [
+        "manpages.ubuntu.com",
+        "tcpdump.org"
+      ],
+      "beat_strategy": "Full runnable tcpdump commands with output, packet dissection showing flags and sequence numbers, wireshark integration, real-world examples (blocked ports, timeouts), and side-by-side comparison with strace output",
+      "internal_links": [
+        "/recommendedTools/linux-strace-debug-system-call-errors.html",
+        "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html"
       ],
       "priority": 5,
       "status": "queued",
