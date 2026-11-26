@@ -182,11 +182,11 @@ Everything up to munmap is the dynamic loader mapping libc and setting up the pr
 </p>
 
 <p class="site-block-paragraph">
-1. openat(AT_FDCWD, "test.txt", O_RDONLY|O_CREAT, 0644) = 3: your open() call. glibc implements open() with the openat syscall, and AT_FDCWD means the path is relative to the current directory. The kernel returns file descriptor 3.
+1. openat(AT_FDCWD, "test.txt", O_RDONLY|<wbr>O_CREAT, 0644) = 3: your open() call. glibc implements open() with the openat syscall, and AT_FDCWD means the path is relative to the current directory. The kernel returns file descriptor 3.
 </p>
 
 <p class="site-block-paragraph">
-2. openat(AT_FDCWD, "test.txt", O_WRONLY|O_TRUNC) = 4: opens the same file for writing and truncates it. fd 4.
+2. openat(AT_FDCWD, "test.txt", O_WRONLY|<wbr>O_TRUNC) = 4: opens the same file for writing and truncates it. fd 4.
 </p>
 
 <p class="site-block-paragraph">
@@ -210,7 +210,7 @@ Everything up to munmap is the dynamic loader mapping libc and setting up the pr
 </p>
 
 <p class="site-block-paragraph">
-8. clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, ...) = 5784: this is your fork(). glibc implements fork() with the clone syscall, so a trace filter on fork matches nothing. The return value is the child's PID.
+8. clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|<wbr>CLONE_CHILD_SETTID|<wbr>SIGCHLD, ...) = 5784: this is your fork(). glibc implements fork() with the clone syscall, so a trace filter on fork matches nothing. The return value is the child's PID.
 </p>
 
 <p class="site-block-paragraph">
