@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP Keep-Alive and Connection Pooling, Measured | Code Beneath" />
 <meta name="twitter:description" content="HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Keep-Alive and Connection Pooling, Measured", "name": "HTTP Keep-Alive and Connection Pooling, Measured", "description": "HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks.", "url": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html", "inLanguage": "en-US", "dateModified": "2026-10-12", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Keep-Alive and Connection Pooling, Measured", "name": "HTTP Keep-Alive and Connection Pooling, Measured", "description": "HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks.", "url": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html", "inLanguage": "en-US", "dateModified": "2026-11-26", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP Keep-Alive and Connection Pooling, Measured", "item": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,7 +47,7 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP Keep-Alive and Connection Pooling, Measured</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-10-12">October 12, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-26">November 26, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
 When you make an HTTP request without keep-alive, the client opens a fresh TCP connection, performs a three-way handshake, sends the request, receives the response, and closes the connection. If you're making dozens of requests per second to the same host, you're burning CPU and network round-trips on handshakes alone. HTTP keep-alive and connection pooling explained: keep-alive lets you reuse a TCP connection across multiple HTTP requests, while connection pooling lets you maintain a pool of warm connections ready to go. The real cost difference is measurable, and this article shows you exactly what happens inside the socket layer when you enable or disable keep-alive, and how to measure it in your own services.
@@ -56,7 +56,7 @@ When you make an HTTP request without keep-alive, the client opens a fresh TCP c
 <h2>Why Keep-Alive Matters</h2>
 
 <p class="site-block-paragraph">
-A TCP handshake costs at least one round-trip time (RTT). In a data center with 100 microsecond RTT, that's already a 100 microsecond tax on every request. Over the network, a typical RTT is 50-200 milliseconds. If your service makes 100 requests per second to a backend, you're spending 5-20 seconds per second just on handshakes. That's not hyperbole. Add TLS negotiation (one more RTT for TLS 1.3, two for TLS 1.2), and a "simple" request to a remote HTTPS endpoint can take 100-300 milliseconds just for the ceremony before the first byte of the request even sends.
+A TCP handshake costs at least one round-trip time (RTT). In a data center with 100 microsecond RTT, that's already a 100 microsecond tax on every request. Over the network, a typical RTT is 50-200 milliseconds. At 100 requests per second without keep-alive, that is 100 extra round trips every second, and each one adds a full RTT to the latency of its request. Add TLS negotiation (one more RTT for TLS 1.3, two for TLS 1.2), and a "simple" request to a remote HTTPS endpoint can take 100-300 milliseconds just for the ceremony before the first byte of the request even sends.
 </p>
 
 <p class="site-block-paragraph">
@@ -66,17 +66,17 @@ Keep-alive solves this by keeping the TCP connection open after the response. Th
 <h2>How Keep-Alive Works</h2>
 
 <p class="site-block-paragraph">
-HTTP/1.1 made keep-alive the default. Each request includes a Connection header; the client sends Connection: close to signal "close after this response," or the server does the same. If neither side sends close, the connection stays open. The server may also send Keep-Alive: timeout=60, max=100 to tell the client "I'll keep this connection alive for up to 60 seconds and 100 requests."
+HTTP/1.1 made keep-alive the default: a connection stays open unless the client or the server sends Connection: close, which means "close after this response." The server may also send Keep-Alive: timeout=60, max=100 to tell the client "I'll keep this connection alive for up to 60 seconds and 100 requests."
 </p>
 
 <p class="site-block-paragraph">
-At the socket level, nothing special happens. The kernel buffers the data, TCP stays established, and the client can send a new HTTP request immediately. The server reads the new request from the same socket, processes it, and sends a response. From a system calls perspective, keep-alive eliminates the socket(), connect(), and close() calls, and for TLS, it eliminates the TLS 1.3 handshake.
+At the socket level, nothing special happens. The kernel buffers the data, TCP stays established, and the client can send a new HTTP request immediately. The server reads the new request from the same socket, processes it, and sends a response. From a system calls perspective, keep-alive eliminates the socket(), connect(), and close() calls, and for HTTPS it also skips the TLS handshake.
 </p>
 
 <h2>Measuring the Real Difference</h2>
 
 <p class="site-block-paragraph">
-Let's build a tiny benchmark that makes HTTP requests with and without keep-alive, measuring requests per second. This Go program starts a local server and a client that fires requests at it. The server responds with a fixed 1 KB payload. We'll measure two scenarios: one connection per request (no keep-alive), and one pool of connections with keep-alive.
+Here is a small Go benchmark that counts HTTP requests per second with and without keep-alive. It starts a local server that answers every request with a fixed 1 KB body, then runs four goroutines for three seconds in two modes: a client with keep-alive disabled, so every request opens and closes its own TCP connection, and a client that keeps its connections in the pool. We compiled it, checked it with go vet, and ran it on two GitHub Actions Linux runners in November 2026.
 </p>
 
 <pre><code class="language-go">package main
@@ -84,132 +84,80 @@ Let's build a tiny benchmark that makes HTTP requests with and without keep-aliv
 import (
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
+const url = "http://127.0.0.1:8765/test"
+
 func startServer() *http.Server {
 	mux := http.NewServeMux()
+	payload := make([]byte, 1024)
 	mux.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
-		payload := make([]byte, 1024)
 		w.Write(payload)
 	})
-
-	server := &http.Server{
-		Addr:           ":8765",
+	server := &amp;http.Server{
+		Addr:           "127.0.0.1:8765",
 		Handler:        mux,
 		ReadTimeout:    10 * time.Second,
 		WriteTimeout:   10 * time.Second,
-		MaxHeaderBytes: 1 << 20,
+		MaxHeaderBytes: 1 &lt;&lt; 20,
 	}
-
-	go func() {
-		server.ListenAndServe()
-	}()
-
+	go server.ListenAndServe()
 	time.Sleep(100 * time.Millisecond)
 	return server
 }
 
-func benchmarkNoKeepAlive(duration time.Duration, numGoroutines int) int64 {
-	var count int64
+// run sends requests from several goroutines for a fixed time and counts the ones that succeeded.
+func run(client *http.Client, duration time.Duration, goroutines int) (ok, failed int64) {
 	var wg sync.WaitGroup
-
 	start := time.Now()
-	for i := 0; i &lt; numGoroutines; i++ {
+	for i := 0; i &lt; goroutines; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for time.Since(start) &lt; duration {
-				req, _ := http.NewRequest("GET", "http://localhost:8765/test", nil)
-				req.Header.Set("Connection", "close")
-
-				client := &http.Client{
-					Transport: &http.Transport{
-						DisableKeepAlives: true,
-					},
-				}
-				resp, err := client.Do(req)
+				resp, err := client.Get(url)
 				if err != nil {
+					atomic.AddInt64(&amp;failed, 1)
 					continue
 				}
-				io.ReadAll(resp.Body)
+				io.Copy(io.Discard, resp.Body) // drain the body, or the connection cannot be reused
 				resp.Body.Close()
-				atomic.AddInt64(&count, 1)
+				atomic.AddInt64(&amp;ok, 1)
 			}
 		}()
 	}
-
 	wg.Wait()
-	return count
-}
-
-func benchmarkWithKeepAlive(duration time.Duration, numGoroutines int) int64 {
-	var count int64
-	var wg sync.WaitGroup
-
-	client := &http.Client{
-		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 10,
-			IdleConnTimeout:     90 * time.Second,
-		},
-	}
-
-	start := time.Now()
-	for i := 0; i &lt; numGoroutines; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for time.Since(start) &lt; duration {
-				req, _ := http.NewRequest("GET", "http://localhost:8765/test", nil)
-				resp, err := client.Do(req)
-				if err != nil {
-					continue
-				}
-				io.ReadAll(resp.Body)
-				resp.Body.Close()
-				atomic.AddInt64(&count, 1)
-			}
-		}()
-	}
-
-	wg.Wait()
-	return count
+	return ok, failed
 }
 
 func main() {
 	server := startServer()
 	defer server.Close()
 
-	testDuration := 5 * time.Second
-	numGoroutines := 4
+	duration, goroutines := 3*time.Second, 4
+	fmt.Printf("Test duration: %v, goroutines: %d, response: 1 KB\n\n", duration, goroutines)
 
-	fmt.Println("Benchmarking HTTP keep-alive and connection pooling...")
-	fmt.Println()
+	// Keep-alive off: every request opens and closes its own TCP connection.
+	noKA := &amp;http.Client{Transport: &amp;http.Transport{DisableKeepAlives: true}}
+	a, af := run(noKA, duration, goroutines)
+	fmt.Printf("Without keep-alive: %d requests (%.0f/sec), %d failed\n", a, float64(a)/duration.Seconds(), af)
 
-	fmt.Printf("Test duration: %v, Goroutines: %d\n", testDuration, numGoroutines)
-	fmt.Println()
+	// Let the closed connections from the first run leave TIME_WAIT pressure behind before measuring again.
+	time.Sleep(2 * time.Second)
 
-	fmt.Print("Running without keep-alive (Connection: close)...")
-	noKeepAliveCount := benchmarkNoKeepAlive(testDuration, numGoroutines)
-	fmt.Printf(" Done\n")
-	fmt.Printf("Requests completed: %d\n", noKeepAliveCount)
-	fmt.Printf("Requests per second: %.0f\n", float64(noKeepAliveCount)/testDuration.Seconds())
-	fmt.Println()
-
-	fmt.Print("Running with keep-alive and connection pooling...")
-	withKeepAliveCount := benchmarkWithKeepAlive(testDuration, numGoroutines)
-	fmt.Printf(" Done\n")
-	fmt.Printf("Requests completed: %d\n", withKeepAliveCount)
-	fmt.Printf("Requests per second: %.0f\n", float64(withKeepAliveCount)/testDuration.Seconds())
-	fmt.Println()
-
-	improvement := float64(withKeepAliveCount) / float64(noKeepAliveCount)
-	fmt.Printf("Improvement factor: %.2fx\n", improvement)
+	// Keep-alive on, with enough idle connections per host for every goroutine.
+	pooled := &amp;http.Client{Transport: &amp;http.Transport{
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: goroutines,
+		IdleConnTimeout:     90 * time.Second,
+	}}
+	b, bf := run(pooled, duration, goroutines)
+	fmt.Printf("With keep-alive:    %d requests (%.0f/sec), %d failed\n", b, float64(b)/duration.Seconds(), bf)
+	fmt.Printf("\nImprovement factor: %.2fx\n", float64(b)/float64(a))
 }
 </code></pre>
 
@@ -221,26 +169,39 @@ Compile and run this:
 </code></pre>
 
 <p class="site-block-paragraph">
-On a modern laptop with a local server, you should see something like:
+Output of one run on the first runner (Ubuntu 24.04, 2 vCPUs, Intel Xeon 6975P-C, Go 1.27.4):
 </p>
 
-<pre><code class="language-bash">Benchmarking HTTP keep-alive and connection pooling...
+<pre><code class="language-bash">Test duration: 3s, goroutines: 4, response: 1 KB
 
-Test duration: 5s, Goroutines: 4
+Without keep-alive: 66666 requests (22222/sec), 0 failed
+With keep-alive:    204225 requests (68075/sec), 0 failed
 
-Running without keep-alive (Connection: close)... Done
-Requests completed: 892
-Requests per second: 178
-
-Running with keep-alive and connection pooling... Done
-Requests completed: 8342
-Requests per second: 1668
-
-Improvement factor: 9.35x
+Improvement factor: 3.06x
 </code></pre>
 
 <p class="site-block-paragraph">
-That 9x difference is real. Without keep-alive, the client spends most of its time in socket setup and teardown. With keep-alive and a small pool, requests pipeline through warm connections.
+Across six runs on the two runners, keep-alive served 2.9x to 3.2x more requests per second. The absolute numbers differed a lot between the machines (about 22,000 against 68,000 requests per second on the Xeon runner, 7,000 against 21,000 on an AMD EPYC 7763 runner), but the ratio held. On loopback there is almost no network delay, so this gap is pure CPU and kernel work: socket(), connect(), the handshake packets, close(), and the cleanup after each connection.
+</p>
+
+<p class="site-block-paragraph">
+To see what a real network between client and server changes, we added 1 ms of delay to the loopback interface with tc netem (sudo tc qdisc add dev lo root netem delay 1ms). Packets now wait 1 ms in each direction, so ping measured a round trip of about 2.1 ms. The same program on the second runner:
+</p>
+
+<pre><code class="language-bash">Test duration: 3s, goroutines: 4, response: 1 KB
+
+Without keep-alive: 2611 requests (870/sec), 0 failed
+With keep-alive:    5451 requests (1817/sec), 0 failed
+
+Improvement factor: 2.09x
+</code></pre>
+
+<p class="site-block-paragraph">
+The ratio dropped to 2.1x, and the reason is simple arithmetic. Without keep-alive, each request needs two round trips: the TCP handshake, then the request itself. With keep-alive it needs one. Four goroutines at one request per 2.1 ms round trip come to about 1,900 requests per second, and we measured 1,817; at two round trips per request, half of that. Once the network is slower than the CPU work, throughput follows the round trips. Over HTTPS a new connection also needs the TLS handshake, one more round trip with TLS 1.3 and two with TLS 1.2, so the saving per request grows with it.
+</p>
+
+<p class="site-block-paragraph">
+The runs without keep-alive also leave something behind: closed connections. After the three plain runs, ss -tan state time-wait counted more than 14,000 sockets in TIME_WAIT on the machine. On Linux each one holds its local port for 60 seconds, so a busy client that never reuses connections can run out of ephemeral ports and start failing with "cannot assign requested address".
 </p>
 
 <h2>Connection Pooling Details</h2>
@@ -267,7 +228,7 @@ Under the hood, the Transport maintains a map of "http://hostname:port" to a que
 <h2>TLS and Keep-Alive</h2>
 
 <p class="site-block-paragraph">
-For HTTPS, keep-alive saves even more work. A TLS 1.3 handshake is one additional round-trip. TLS 1.2 is two. Without keep-alive, every request eats that cost. With keep-alive, the TLS session is cached inside the TCP connection, and subsequent requests on the same connection use the same session key. No re-negotiation.
+For HTTPS, keep-alive saves even more work. A TLS 1.3 handshake is one additional round-trip. TLS 1.2 is two. Without keep-alive, every request eats that cost. With keep-alive, later requests travel over the same TLS connection, so there is no new handshake at all.
 </p>
 
 <p class="site-block-paragraph">

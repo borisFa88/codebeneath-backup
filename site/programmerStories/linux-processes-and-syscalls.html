@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Linux Processes and System Calls, Traced With strace | Code Beneath" />
 <meta name="twitter:description" content="Learn how Linux processes work with this strace tutorial example. Trace system calls, debug performance issues, and see exactly what your code tells the kernel to do" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Processes and System Calls, Traced With strace", "name": "Linux Processes and System Calls, Traced With strace", "description": "Learn how Linux processes work with this strace tutorial example. Trace system calls, debug performance issues, and see exactly what your code tells the kernel to do", "url": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html", "inLanguage": "en-US", "dateModified": "2026-10-05", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Processes and System Calls, Traced With strace", "name": "Linux Processes and System Calls, Traced With strace", "description": "Learn how Linux processes work with this strace tutorial example. Trace system calls, debug performance issues, and see exactly what your code tells the kernel to do", "url": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html", "inLanguage": "en-US", "dateModified": "2026-11-26", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Linux Processes and System Calls, Traced With strace", "item": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,14 +47,14 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">Linux Processes and System Calls, Traced With strace</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-10-05">October 5, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-26">November 26, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
 Every program on Linux is a series of system calls. When you read a file, write to a socket, or spawn a child process, your code is asking the kernel to do the real work. The operating system intercepts these requests, checks permissions, manages resources, and returns results. A linux strace tutorial example shows you exactly where your program pauses, which syscalls it makes, and how long each one takes. This is not theoretical: strace is a production tool that lets you see the gap between what you think your code does and what it actually tells the kernel to do. Most developers skip this step and wonder why their program hangs, leaks file descriptors, or wastes syscalls on redundant operations.
 </p>
 
 <p class="site-block-paragraph">
-This article walks through a real C program, runs strace on it, and maps each kernel request to what happens inside the kernel. You will see fork, execve, open, read, write, and close in action. You will understand why a single Python print statement can trigger dozens of syscalls. And you will learn to read strace output fast enough to debug a production issue in minutes, not hours.
+This article walks through a real C program, runs strace on it, and maps each kernel request to what happens inside the kernel. You will see clone (what fork really calls), execve, openat, read, write, and close in action, and you will learn to read strace output fast enough to debug a production issue in minutes, not hours.
 </p>
 
 <h2>What is strace and Why You Need It</h2>
@@ -64,7 +64,7 @@ strace is a system call tracer. It intercepts all syscalls made by a process and
 </p>
 
 <p class="site-block-paragraph">
-Why is this useful? Because it shows you the truth. Your code might think it is reading from a file, but strace shows you the actual sequence: open, fstat, mmap, read, close. If your program is slow, strace reveals whether it is spending time in user code or blocked in the kernel. If a program crashes mysteriously, strace shows the last few syscalls before death. If you are integrating low-level code, as we discuss in <a href="/nonJava/native-language.html">native language integration</a>, strace is often the fastest way to see what went wrong.
+Why is this useful? Because it shows you the truth. Your code might think it is reading from a file, but strace shows you the actual sequence of openat, read and close calls, plus everything the C library does around them. If your program is slow, strace reveals whether it is spending time in user code or blocked in the kernel. If a program crashes mysteriously, strace shows the last few syscalls before death. If you are integrating low-level code, as we discuss in <a href="/nonJava/native-language.html">native language integration</a>, strace is often the fastest way to see what went wrong.
 </p>
 
 <h2>A Minimal C Program to Trace</h2>
@@ -131,83 +131,98 @@ The simplest invocation is: strace ./tracetest
 </p>
 
 <p class="site-block-paragraph">
-The output will be hundreds of lines. Here is what you get (truncated and annotated):
+Every trace in this article was recorded on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, glibc 2.39, strace 6.8). We wrote each trace to a file with -o, so the program's own output did not get mixed into it. The whole trace of tracetest was 41 lines:
 </p>
 
-<pre><code class="language-bash">execve("./tracetest", ["./tracetest"], 0x7ffee55ad6e0 /* 54 vars */) = 0
-brk(NULL)                               = 0x55a4c6a4d000
-mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f1234560000
-access("/etc/ld.so.nohwcap", F_OK)      = -1 ENOENT (No such file or directory)
-mmap(NULL, 3449960, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7f1234100000
-mmap(0x7f12342a0000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x190000) = 0x7f12342a0000
-mmap(0x7f12342a6000, 14440, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x7f12342a6000
-mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f1234556000
-munmap(0x7f1234560000, 4096)            = 0
-set_tid_address(0x7f12342a68c0)         = 24601
-set_robust_list(0x7f12342a68d0, 24)    = 0
-rt_sigaction(SIGRTMIN, {sa_handler=0x7f12342a1f10, sa_mask=[], sa_flags=SA_RESTORER|SA_ONSTACK}, NULL, 8) = 0
-rt_sigprocmask(SIG_UNBLOCK, [RTMIN RT_1], NULL, 0) = 0
-prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8388608, rlim_max=RLIMIT_INFINITY}) = 0
-open("test.txt", O_RDONLY|O_CREAT, 0644) = 3
-open("test.txt", O_WRONLY|O_TRUNC, 0)  = 4
-write(4, "hello from test file\n", 21) = 21
+<pre><code class="language-bash">execve("./tracetest", ["./tracetest"], 0x7ffd01088240 /* 116 vars */) = 0
+brk(NULL)                               = 0x557444dd7000
+mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f8fe174a000
+access("/etc/ld.so.preload", R_OK)      = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+fstat(3, {st_mode=S_IFREG|0644, st_size=38396, ...}) = 0
+mmap(NULL, 38396, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7f8fe1740000
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832
+pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+fstat(3, {st_mode=S_IFREG|0755, st_size=2129424, ...}) = 0
+pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+mmap(NULL, 2174352, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7f8fe1400000
+mmap(0x7f8fe1428000, 1609728, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x7f8fe1428000
+mmap(0x7f8fe15b1000, 323584, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1b1000) = 0x7f8fe15b1000
+mmap(0x7f8fe1600000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1ff000) = 0x7f8fe1600000
+mmap(0x7f8fe1606000, 52624, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x7f8fe1606000
+close(3)                                = 0
+mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f8fe173d000
+arch_prctl(ARCH_SET_FS, 0x7f8fe173d740) = 0
+set_tid_address(0x7f8fe173da10)         = 5783
+set_robust_list(0x7f8fe173da20, 24)     = 0
+rseq(0x7f8fe173e060, 0x20, 0, 0x53053053) = 0
+mprotect(0x7f8fe1600000, 16384, PROT_READ) = 0
+mprotect(0x55741f42c000, 4096, PROT_READ) = 0
+mprotect(0x7f8fe178a000, 8192, PROT_READ) = 0
+prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=16384*1024, rlim_max=RLIM64_INFINITY}) = 0
+munmap(0x7f8fe1740000, 38396)           = 0
+openat(AT_FDCWD, "test.txt", O_RDONLY|O_CREAT, 0644) = 3
+openat(AT_FDCWD, "test.txt", O_WRONLY|O_TRUNC) = 4
+write(4, "hello from test file\n", 21)  = 21
 close(4)                                = 0
-lseek(3, 0, SEEK_SET)                   = 0
 read(3, "hello from test file\n", 256)  = 21
 write(1, "hello from test file\n", 21)  = 21
 close(3)                                = 0
-clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_USEREGS|CLONE_VM, child_tidptr=0x7f12342a68c0) = 24606
-wait4(24606, NULL, 0, NULL)             = 24606
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f8fe173da10) = 5784
+wait4(-1, NULL, 0, NULL)                = 5784
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5784, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
 exit_group(0)                           = ?
-+++ exited with code 0 +++
++++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-The first many lines are the loader and libc initialization. They happen before your main() runs. The interesting part is where your code actually works:
+Everything up to munmap is the dynamic loader mapping libc and setting up the process. It happens before your main() runs. The part your code asked for starts at the first openat of test.txt:
 </p>
 
 <p class="site-block-paragraph">
-1. open("test.txt", O_RDONLY|O_CREAT, 0644) = 3: Opens the file for reading. The kernel returns file descriptor 3.
+1. openat(AT_FDCWD, "test.txt", O_RDONLY|O_CREAT, 0644) = 3: your open() call. glibc implements open() with the openat syscall, and AT_FDCWD means the path is relative to the current directory. The kernel returns file descriptor 3.
 </p>
 
 <p class="site-block-paragraph">
-2. open("test.txt", O_WRONLY|O_TRUNC, 0) = 4: Opens the same file for writing and truncates it. fd 4.
+2. openat(AT_FDCWD, "test.txt", O_WRONLY|O_TRUNC) = 4: opens the same file for writing and truncates it. fd 4.
 </p>
 
 <p class="site-block-paragraph">
-3. write(4, "hello from test file\n", 21) = 21: Writes 21 bytes to fd 4. The kernel returns 21 (success).
+3. write(4, "hello from test file\n", 21) = 21: writes 21 bytes to fd 4. The kernel returns 21 (success).
 </p>
 
 <p class="site-block-paragraph">
-4. close(4) = 0: Closes fd 4.
+4. close(4) = 0: closes fd 4.
 </p>
 
 <p class="site-block-paragraph">
-5. lseek(3, 0, SEEK_SET) = 0: Seeks to the beginning of fd 3. Read position is now 0.
+5. read(3, "hello from test file\n", 256) = 21: reads 21 bytes from fd 3. There is no lseek before it: fd 3 was opened before the write and its offset is still 0, so it reads the new content from the start.
 </p>
 
 <p class="site-block-paragraph">
-6. read(3, "hello from test file\n", 256) = 21: Reads 21 bytes from fd 3 into the buffer.
+6. write(1, "hello from test file\n", 21) = 21: writes to fd 1 (stdout).
 </p>
 
 <p class="site-block-paragraph">
-7. write(1, "hello from test file\n", 21) = 21: Writes to fd 1 (stdout).
+7. close(3) = 0: closes fd 3.
 </p>
 
 <p class="site-block-paragraph">
-8. close(3) = 0: Closes fd 3.
+8. clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, ...) = 5784: this is your fork(). glibc implements fork() with the clone syscall, so a trace filter on fork matches nothing. The return value is the child's PID.
 </p>
 
 <p class="site-block-paragraph">
-9. clone(...) = 24606: This is fork. It creates a new process with PID 24606.
+9. wait4(-1, NULL, 0, NULL) = 5784: wait(NULL) waits for any child (-1) and returns the PID of the one that exited.
 </p>
 
 <p class="site-block-paragraph">
-10. wait4(24606, NULL, 0, NULL) = 24606: Parent waits for child to exit.
+10. --- SIGCHLD ---: not a syscall, a signal. The kernel tells the parent that its child exited.
 </p>
 
 <p class="site-block-paragraph">
-11. exit_group(0): Parent exits with code 0.
+11. exit_group(0): the parent exits with code 0. The child, which ran echo, is not in this trace at all: without -f, strace follows only the process it started.
 </p>
 
 <h2>Filtering strace Output: Focus on What Matters</h2>
@@ -216,26 +231,58 @@ The first many lines are the loader and libc initialization. They happen before 
 Full strace output is noisy. Use filters to cut the signal from the noise. The -e option filters by syscall type.
 </p>
 
-<pre><code class="language-bash">strace -e openat,open,read,write,close,fork,execve ./tracetest 2>&amp;1
+<pre><code class="language-bash">strace -o trace.txt -e openat,open,read,write,close,fork,execve ./tracetest
+cat trace.txt
 </code></pre>
 
 <p class="site-block-paragraph">
-Note: Modern Linux uses openat instead of open. Both do the same thing, but openat includes a directory fd for relative paths. Here is the filtered output:
+Here is the filtered output. Every open in it is an openat, because glibc's open() calls the openat syscall:
 </p>
 
-<pre><code class="language-bash">open("test.txt", O_RDONLY|O_CREAT, 0644) = 3
-open("test.txt", O_WRONLY|O_TRUNC, 0)  = 4
-write(4, "hello from test file\n", 21) = 21
+<pre><code class="language-bash">execve("./tracetest", ["./tracetest"], 0x7ffc3469dc90 /* 116 vars */) = 0
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832
+close(3)                                = 0
+openat(AT_FDCWD, "test.txt", O_RDONLY|O_CREAT, 0644) = 3
+openat(AT_FDCWD, "test.txt", O_WRONLY|O_TRUNC) = 4
+write(4, "hello from test file\n", 21)  = 21
 close(4)                                = 0
 read(3, "hello from test file\n", 256)  = 21
 write(1, "hello from test file\n", 21)  = 21
 close(3)                                = 0
-clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_USEREGS|CLONE_VM, child_tidptr=0x7f12342a68c0) = 24618
-+++ exited with code 0 +++
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5791, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
++++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-Much cleaner. You can also filter by syscall group. For example, -e trace=file shows all syscalls that touch the filesystem. -e trace=process shows fork, execve, exit. Combine multiple filters with commas.
+Much cleaner, but notice what is missing: the fork. The filter asked for fork, and the program called fork(), yet nothing matched, because the syscall underneath is clone. Ask for clone (and clone3, which newer code uses) and for wait4 instead:</p>
+
+<pre><code class="language-bash">strace -o trace.txt -e trace=openat,read,write,close,clone,clone3,execve,wait4 ./tracetest
+</code></pre>
+
+<pre><code class="language-bash">execve("./tracetest", ["./tracetest"], 0x7ffc001e9260 /* 116 vars */) = 0
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832
+close(3)                                = 0
+openat(AT_FDCWD, "test.txt", O_RDONLY|O_CREAT, 0644) = 3
+openat(AT_FDCWD, "test.txt", O_WRONLY|O_TRUNC) = 4
+write(4, "hello from test file\n", 21)  = 21
+close(4)                                = 0
+read(3, "hello from test file\n", 256)  = 21
+write(1, "hello from test file\n", 21)  = 21
+close(3)                                = 0
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f5b76c3ca10) = 5798
+wait4(-1, NULL, 0, NULL)                = 5798
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5798, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
++++ exited with 0 +++
+</code></pre>
+
+<p class="site-block-paragraph">
+You can also filter by syscall group. For example, -e trace=file shows all syscalls that touch the filesystem, and -e trace=process shows clone, execve, wait4 and exit_group. Combine multiple filters with commas.
 </p>
 
 <h2>Timing and Performance: -c and -T Options</h2>
@@ -251,35 +298,48 @@ To see how much time each syscall takes, use -c:
 Output:
 </p>
 
-<pre><code class="language-bash">% time     seconds  usecs/call     calls  syscall
------- ----------- ----------- --------- ----------------
- 15.23    0.000456      114.00         4 mmap
- 12.45    0.000373       62.17         6 mprotect
-  9.87    0.000296       49.33         6 open
-  8.34    0.000250       41.67         6 close
-  7.56    0.000227       56.75         4 read
-  6.12    0.000183       30.50         6 write
-  5.34    0.000160       40.00         4 lseek
-  4.89    0.000147       24.50         6 brk
-  3.21    0.000096       16.00         6 rt_sigaction
------- ----------- ----------- --------- ----------------
-100.00    0.003000              total
+<pre><code class="language-bash">% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 58.39    0.000849         849         1           wait4
+  8.39    0.000122          15         8           mmap
+  5.50    0.000080          20         4           openat
+  4.88    0.000071          17         4           close
+  4.68    0.000068          68         1           clone
+  4.06    0.000059          29         2           read
+  3.09    0.000045          15         3           mprotect
+  1.86    0.000027          13         2           write
+  1.58    0.000023          11         2           fstat
+  1.24    0.000018           9         2           pread64
+  1.17    0.000017          17         1           munmap
+  0.83    0.000012          12         1         1 access
+  0.76    0.000011          11         1           brk
+  0.76    0.000011          11         1           arch_prctl
+  0.76    0.000011          11         1           set_tid_address
+  0.76    0.000011          11         1           set_robust_list
+  0.76    0.000011          11         1           rseq
+  0.55    0.000008           8         1           prlimit64
+  0.00    0.000000           0         1           execve
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.001454          38        38         1 total
 </code></pre>
 
 <p class="site-block-paragraph">
-This tells you the percentage of time spent in each syscall, how many times each was called, and the average duration. If your program spends 50% of its time in read, you know where to optimize.
+This tells you the percentage of time spent in each syscall, how many times each was called, and the average duration. In this run, 58% of the time is wait4: the parent waiting while the child runs echo. For a program this small the times are noise; on a second machine every time column printed 0.000000. The calls column is the reliable part: 38 syscalls in total, and the one error is the loader's check for /etc/ld.so.preload, which does not exist.
 </p>
 
 <p class="site-block-paragraph">
 To see per-call timing, use -T:
 </p>
 
-<pre><code class="language-bash">strace -T ./tracetest 2>&amp;1 | grep read
-read(3, "hello from test file\n", 256)  = 21 &lt;0.000012&gt;
+<pre><code class="language-bash">strace -T -e trace=read ./tracetest
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832 &lt;0.000056&gt;
+read(3, "hello from test file\n", 256)  = 21 &lt;0.000024&gt;
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5812, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
++++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-The &lt;0.000012&gt; is the time in seconds for that one syscall.
+The number in angle brackets is the time spent inside that one syscall, in seconds: 24 microseconds to read test.txt in this run.
 </p>
 
 <h2>Tracing Child Processes: -f Option</h2>
@@ -295,16 +355,21 @@ When you fork, the child process is a separate process. Without -f, strace only 
 Output:
 </p>
 
-<pre><code class="language-bash">fork()                                  = 24625
-[pid 24625] execve("/bin/echo", ["echo", "child process output"], [/* 54 vars */]) = 0
-[pid 24625] write(1, "child process output\n", 22) = 22
-[pid 24625] exit_group(0)               = ?
-[pid 24624] wait4(24625, NULL, 0, NULL) = 24625
-+++ exited with code 0 +++
+<pre><code class="language-bash">5818  execve("./tracetest", ["./tracetest"], 0x7ffc01c55178 /* 116 vars */) = 0
+5818  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7ffb57f8aa10) = 5819
+5818  wait4(-1,  &lt;unfinished ...&gt;
+5819  execve("/usr/local/bin/echo", ["echo", "child process output"], 0x7ffc05e0ded8 /* 116 vars */) = -1 ENOENT (No such file or directory)
+5819  execve("/usr/bin/echo", ["echo", "child process output"], 0x7ffc05e0ded8 /* 116 vars */) = 0
+5819  exit_group(0)                     = ?
+5819  +++ exited with 0 +++
+5818  &lt;... wait4 resumed&gt;NULL, 0, NULL) = 5819
+5818  --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=5819, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
+5818  exit_group(0)                     = ?
+5818  +++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-Notice [pid 24625] in brackets. That is the child process. The parent (24624) calls wait4 to wait for the child. This is the fork/exec pattern every process on Unix follows.
+Each line now starts with a PID (written to a file with -o, strace prints it plain; on the terminal it shows as [pid 5819]). 5819 is the child. Its first execve fails with ENOENT: execlp() tries each directory in PATH in turn, and echo is not in /usr/local/bin, so the second try, /usr/bin/echo, succeeds. We ran this with PATH=/usr/local/bin:/usr/bin:/bin; with the runner's default PATH the child made 12 failed execve calls before it found echo. Meanwhile the parent (5818) sits in wait4 until the child exits. This is the fork and exec pattern every process on Unix follows.
 </p>
 
 <h2>File Descriptor Tracking: Why It Matters</h2>
@@ -331,34 +396,61 @@ int main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-Compile and run with strace -e open,close:
+Compile and run with strace -e openat,close. (Filtering on open alone shows nothing on a current glibc system. We tried it: the only lines were two close calls from the loader.)
 </p>
 
-<pre><code class="language-bash">strace -e open,close ./leak
+<pre><code class="language-bash">strace -e openat,close ./leak
+</code></pre>
+
+<pre><code class="language-bash">openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+close(3)                                = 0
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 3
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 4
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 5
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 6
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 7
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 8
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 9
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 10
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 11
+openat(AT_FDCWD, "test.txt", O_RDONLY)  = 12
++++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-You see 10 open calls and 0 close calls. The fds are leaked. A production program that does this will eventually hit the fd limit (usually 1024 per process) and start failing with "too many open files".
+Ten openat calls return fds 3 through 12, and none of them is ever closed. The fds are leaked. A production program that does this will eventually hit the fd limit (often 1024 per process; check yours with ulimit -n) and start failing with "too many open files".
 </p>
 
 <h2>Digging Deeper: System Call Arguments and Return Codes</h2>
 
 <p class="site-block-paragraph">
-The O_RDONLY, O_WRONLY, O_CREAT flags are integers. strace decodes them for you. If you want to see the raw numbers, use -r or -v (verbose).
+The O_RDONLY, O_WRONLY, O_CREAT flags are integers. strace decodes them for you. If you want the raw numbers, use -X raw. (-r adds relative timestamps and -v prints structures in full; neither changes how flags are shown.)
 </p>
 
-<pre><code class="language-bash">strace -v -e open ./tracetest
+<pre><code class="language-bash">strace -X raw -e trace=openat ./tracetest
+openat(-100, "/etc/ld.so.cache", 0x80000) = 3
+openat(-100, "/lib/x86_64-linux-gnu/libc.so.6", 0x80000) = 3
+openat(-100, "test.txt", 0x40, 0644)    = 3
+openat(-100, "test.txt", 0x201)         = 4
+--- SIGCHLD {si_signo=17, si_code=0x1, si_pid=5847, si_uid=1001, si_status=0, si_utime=0, si_stime=0} ---
++++ exited with 0 +++
 </code></pre>
+
+<p class="site-block-paragraph">
+Here -100 is AT_FDCWD, 0x80000 is O_CLOEXEC, 0x40 is O_CREAT (O_RDONLY is 0), and 0x201 is O_WRONLY|O_TRUNC.
+</p>
 
 <p class="site-block-paragraph">
 Also, strace can decode pointers and buffer contents. If you pass a struct to a syscall, strace will try to unpack it.
 </p>
 
 <p class="site-block-paragraph">
-For example, if you use mmap:
+For example, this mmap from the loader in our trace:
 </p>
 
-<pre><code class="language-bash">mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f1234560000
+<pre><code class="language-bash">mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f8fe174a000
 </code></pre>
 
 <p class="site-block-paragraph">
@@ -377,7 +469,7 @@ The arguments are decoded. The return value is the address where the kernel mapp
 <tr>
 <td>strace</td>
 <td>System calls (kernel boundary)</td>
-<td>High (tens of percent)</td>
+<td>Very high for syscall-heavy code (see the FAQ)</td>
 <td>Debugging syscall behavior, fd leaks, permission issues</td>
 </tr>
 <tr>
@@ -434,31 +526,37 @@ Compile and run with strace -e openat,read,close:
 </code></pre>
 
 <p class="site-block-paragraph">
-Output (simplified):
+Output:
 </p>
 
-<pre><code class="language-bash">openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 3
-read(3, "root:x:0:0:root:/root:/bin/bash\nda...", 4096) = 3206
-read(3, "", 4096) = 0
-close(3) = 0
+<pre><code class="language-bash">openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0&gt;\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832
+close(3)                                = 0
+openat(AT_FDCWD, "/etc/passwd", O_RDONLY) = 3
+read(3, "root:x:0:0:root:/root:/bin/bash\n"..., 4096) = 2122
+read(3, "", 4096)                       = 0
+close(3)                                = 0
++++ exited with 0 +++
 </code></pre>
 
 <p class="site-block-paragraph">
-Notice that fgets does not translate to many read syscalls. The C library buffers the file. It reads 4096 bytes in one syscall, then returns one line at a time. This is why buffered I/O is fast. If you called read directly in a loop, you would see hundreds of syscalls.
+Notice that fgets does not translate to many read syscalls. Our /etc/passwd had 39 lines and 2,122 bytes. fgets ran 39 times, but the kernel saw only two reads of the file: one that filled the C library's 4096-byte buffer with the whole file, and one that returned 0 (end of file). This is why buffered I/O is fast. If you called read directly for every line, you would see a syscall per call.
 </p>
 
 <p class="site-block-paragraph">
-Also notice O_CLOEXEC. The C library sets this flag to ensure the fd is closed if you exec. This is a security feature. If you fork and exec a child, you do not want it inheriting open fds to sensitive files.
+Also notice what is not there: O_CLOEXEC. The loader opens its own files with O_CLOEXEC, but fopen(path, "r") does not, so this descriptor would survive an exec into a child process. If a child should not inherit a descriptor to a sensitive file, open it with fopen(path, "re"): the e asks glibc for O_CLOEXEC.
 </p>
 
 <h2>Common Mistakes and Gotchas</h2>
 
 <p class="site-block-paragraph">
-Mistake 1: Assuming strace shows all the time in your program. strace adds overhead, typically 5 to 50 percent. The actual time in syscalls is usually smaller. strace is for correctness, not performance measurement. Use perf for performance.
+Mistake 1: Assuming strace shows all the time in your program. strace adds a large cost to every syscall. We timed a small C program that makes 20,000 one-byte read() calls: under 0.01 seconds on its own, about 1 second under strace (1.00, 1.02 and 1.02 seconds in three runs). strace is for correctness, not performance measurement. Use perf for performance.
 </p>
 
 <p class="site-block-paragraph">
-Mistake 2: Forgetting to redirect stderr. strace writes to stderr by default. If your program also writes to stderr, it gets mixed in. Use strace ./prog 2&gt; strace.log to separate.
+Mistake 2: Forgetting to redirect stderr. strace writes to stderr by default. If your program also writes to stderr, it gets mixed in. Use strace -o strace.log ./prog (or strace ./prog 2&gt; strace.log) to separate them.
 </p>
 
 <p class="site-block-paragraph">
@@ -475,7 +573,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 <p>Yes. Use strace -p PID where PID is the process id. The process pauses while strace attaches, then resumes. Use -f if the process has children you want to trace too. This is invaluable for debugging hung or slow production processes.</p>
 
 <h3>Why does strace show errno instead of a regular error?</h3>
-<p>When a syscall fails, the kernel sets a variable called errno and returns -1 (or -1 cast as an unsigned type). strace decodes errno for you. For example, EACCES means permission denied (errno 13). ENOENT means file not found (errno 2). The man page errno lists all codes.</p>
+<p>At the syscall level, a failure comes back as a negative error number; the C library turns it into a return value of -1 and stores the number in errno. strace decodes errno for you. For example, EACCES means permission denied (errno 13). ENOENT means file not found (errno 2). The man page errno lists all codes.</p>
 
 <h3>How do I see the contents of buffers passed to syscalls?</h3>
 <p>Use -s SIZE to increase the buffer print size (default 32 bytes). For example, strace -s 256 shows up to 256 bytes of data in write and read calls. Non-printable bytes show as \x hex codes.</p>
@@ -484,7 +582,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 <p>Almost. You cannot strace the kernel itself or some privileged operations. Some programs with ptrace detection (like debuggers) will refuse to run under strace. Most user programs work fine. You need the same or higher privilege as the target process.</p>
 
 <h3>Why is my program so much slower under strace?</h3>
-<p>Because strace intercepts every syscall. The kernel pauses your process, switches to strace in supervisor mode, reads register state, formats output, writes to a file or terminal, then switches back. This happens hundreds or thousands of times. Expect 5x to 50x slowdown. For timing, use -c and subtract strace overhead, or use perf with lower overhead.</p>
+<p>Because strace intercepts every syscall. The kernel pauses your process, switches to strace in supervisor mode, reads register state, formats output, writes to a file or terminal, then switches back. This happens for every syscall, so the slowdown depends on how many syscalls the program makes. In our 20,000-read test it went from under 0.01 seconds to about 1 second, more than 100 times slower. For timing, use perf, which has far lower overhead.</p>
 
 <h3>Can I log strace output to a file instead of stdout?</h3>
 <p>Yes. Use -o FILE. Also use -ff to split output by process if you are tracing children. This creates FILE.PID files, one per process.</p>

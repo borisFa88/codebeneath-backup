@@ -25,7 +25,7 @@ CFG = pathlib.Path.home() / ".config" / "claude-seo" / "telegram.json"
 SITE_ROOT = os.environ.get("CB_SITE_ROOT", "/var/www/html")
 DOMAIN = "https://codebeneath.com"
 DAYS_HE = ["שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון"]
-CRON_DAYS = (0, 2, 4)   # Mon/Wed/Fri 09:00 server time, keep in sync with crontab
+CRON_DAYS = (2,)   # Wed 09:00 server time since 2026-11-26 (was Mon/Wed/Fri), keep in sync with crontab
 CRON_HOUR = 9
 
 
@@ -134,10 +134,10 @@ def spend_line():
     total = sum(r.get("cost_usd", 0) for r in recs)
     this_month = sum(r.get("cost_usd", 0) for r in recs if str(r.get("ts", "")).startswith(month))
     arts = [r["cost_usd"] for r in recs if r.get("passed") and r.get("file")]
-    proj = (sum(arts) / len(arts)) * 13 if arts else 0     # 3 runs/week ≈ 13 articles/month
+    proj = (sum(arts) / len(arts)) * 4 if arts else 0     # 1 run/week ≈ 4 articles/month
     since = datetime.date.fromisoformat(str(recs[0]["ts"])[:10]).strftime("%d/%m")
     return (f"💰 עלות החודש: {money(this_month)} · מאז {since}: {money(total)}\n"
-            f"   צפי לחודש מלא (13 מאמרים): {money(proj)}")
+            f"   צפי לחודש מלא (4 מאמרים): {money(proj)}")
 
 def footer():
     _, pub, queued = plan_info()

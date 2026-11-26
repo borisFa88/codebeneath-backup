@@ -144,7 +144,7 @@
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-11-26</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html</loc>
@@ -156,11 +156,11 @@
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html</loc>
-    <lastmod>2026-10-12</lastmod>
+    <lastmod>2026-11-26</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html</loc>
-    <lastmod>2026-10-14</lastmod>
+    <lastmod>2026-11-26</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html</loc>
@@ -172,7 +172,7 @@
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html</loc>
-    <lastmod>2026-10-21</lastmod>
+    <lastmod>2026-11-26</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html</loc>
