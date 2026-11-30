@@ -10,6 +10,7 @@ The measured articles carry code we compiled and ran on Linux, with the output, 
 - [Golang Defer Order and Stack Unwinding: Execution Gotchas Explained](https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html): Understand golang defer execution order multiple defer statements: LIFO stack unwinding, panic handling, and resource cleanup patterns with runnable code examples.
 - [Linux Processes and System Calls, Traced With strace](https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html): Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do.
 - [REST vs gRPC: A Practical Comparison With Code](https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html): REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.
+- [JVM Garbage Collection Explained: G1, ZGC and When to Tune](https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html): JVM garbage collection explained: learn how G1, ZGC collectors work, when to tune GC settings, and reduce latency spikes in production Java applications.
 
 ## Author
 - [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.
