@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="REST vs gRPC: A Practical Comparison With Code | Code Beneath" />
 <meta name="twitter:description" content="REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "REST vs gRPC: A Practical Comparison With Code", "name": "REST vs gRPC: A Practical Comparison With Code", "description": "REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.", "url": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html", "inLanguage": "en-US", "dateModified": "2026-09-28", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "REST vs gRPC: A Practical Comparison With Code", "name": "REST vs gRPC: A Practical Comparison With Code", "description": "REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.", "url": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "REST vs gRPC: A Practical Comparison With Code", "item": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,8 +47,9 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">REST vs gRPC: A Practical Comparison With Code</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-09-28">September 28, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> gRPC sends fewer bytes, but it is not automatically faster. In our Go test on Linux, the protobuf body for one user was 53 bytes against 89 for JSON, and a call moved 215 bytes over the connection against 298 for REST. Yet with keep-alive on, one REST caller handled 18 to 31% more calls per second than gRPC on loopback, and over a 2 ms round trip the two were within 2% of each other. Turning keep-alive off cost REST more than half its calls. gRPC's measured edge was a lower p99 with 16 concurrent callers.</p>
 <p class="site-block-paragraph">
 When you need to move data between services, you pick either REST or gRPC. A REST vs gRPC example forces you to measure what actually matters: payload size, latency, and whether your infrastructure can handle it. Most developers pick one based on hype, not numbers. We will build the same service twice, measure the wire, and show you when REST still wins.
 </p>
@@ -66,71 +67,126 @@ The REST version will use JSON. The gRPC version will use Protocol Buffers. Both
 <h2>REST Implementation</h2>
 
 <p class="site-block-paragraph">
-Here is a simple Go REST server that serves users as JSON:
+Both APIs live in one Go program, so they serve the same three users from the same map: REST with JSON on 127.0.0.1:8080 and gRPC with Protocol Buffers on 127.0.0.1:9090. The gRPC half uses the code protoc generates from the .proto file in the next section. We compiled every program in this article, checked it with go vet and ran it on Linux; all the output below comes from those runs.
 </p>
 
-<pre><code class="language-go">package main
+<pre><code class="language-go">// REST (JSON) on 127.0.0.1:8080 and gRPC (protobuf) on 127.0.0.1:9090, serving the same three users.
+package main
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"log"
+	"net"
 	"net/http"
-	"time"
+	"sort"
+	"strconv"
+	"strings"
+
+	"example.com/rpcbench/users"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type User struct {
-	ID    int      `json:"id"`
+	ID    int32    `json:"id"`
 	Name  string   `json:"name"`
 	Email string   `json:"email"`
 	Tags  []string `json:"tags"`
 }
 
-var users = map[int]User{
+var db = map[int32]User{
 	1: {ID: 1, Name: "Alice", Email: "alice@example.com", Tags: []string{"admin", "engineer", "python"}},
 	2: {ID: 2, Name: "Bob", Email: "bob@example.com", Tags: []string{"engineer", "go", "rust"}},
 	3: {ID: 3, Name: "Charlie", Email: "charlie@example.com", Tags: []string{"manager", "sales"}},
 }
 
+// allUsers returns the users in ID order, so both APIs send the same list in the same order.
+func allUsers() []User {
+	list := make([]User, 0, len(db))
+	for _, u := range db {
+		list = append(list, u)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].ID &lt; list[j].ID })
+	return list
+}
+
+func toProto(u User) *users.User {
+	return &amp;users.User{Id: u.ID, Name: u.Name, Email: u.Email, Tags: u.Tags}
+}
+
+// REST handlers
 func getUser(w http.ResponseWriter, r *http.Request) {
-	id := 0
-	fmt.Sscanf(r.URL.Path, "/user/%d", &id)
-	user, exists := users[id]
-	if !exists {
+	id, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/user/"))
+	u, ok := db[int32(id)]
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil || !ok {
 		w.WriteHeader(http.StatusNotFound)
 		json.NewEncoder(w).Encode(map[string]string{"error": "not found"})
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(user)
+	json.NewEncoder(w).Encode(u)
 }
 
 func listUsers(w http.ResponseWriter, r *http.Request) {
-	var userList []User
-	for _, u := range users {
-		userList = append(userList, u)
-	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(userList)
+	json.NewEncoder(w).Encode(allUsers())
+}
+
+// gRPC service
+type userServer struct {
+	users.UnimplementedUserServiceServer
+}
+
+func (userServer) GetUser(ctx context.Context, req *users.GetUserRequest) (*users.User, error) {
+	u, ok := db[req.GetId()]
+	if !ok {
+		return nil, status.Errorf(codes.NotFound, "user %d not found", req.GetId())
+	}
+	return toProto(u), nil
+}
+
+func (userServer) ListUsers(ctx context.Context, req *users.ListUsersRequest) (*users.UserList, error) {
+	list := &amp;users.UserList{}
+	for _, u := range allUsers() {
+		list.Users = append(list.Users, toProto(u))
+	}
+	return list, nil
 }
 
 func main() {
-	http.HandleFunc("/user/", getUser)
-	http.HandleFunc("/users", listUsers)
-	log.Println("REST server on :8080")
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	mux := http.NewServeMux()
+	mux.HandleFunc("/user/", getUser)
+	mux.HandleFunc("/users", listUsers)
+	go func() {
+		log.Println("REST server on 127.0.0.1:8080")
+		log.Fatal(http.ListenAndServe("127.0.0.1:8080", mux))
+	}()
+
+	lis, err := net.Listen("tcp", "127.0.0.1:9090")
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := grpc.NewServer()
+	users.RegisterUserServiceServer(s, userServer{})
+	log.Println("gRPC server on 127.0.0.1:9090")
+	log.Fatal(s.Serve(lis))
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-Run this and call it:
+Start it with go run ./server, then call the REST side:
 </p>
 
-<pre><code class="language-bash">curl -w "\nSize: %{size_download} bytes\n" http://localhost:8080/user/1
+<pre><code class="language-bash">$ curl -s -w '\n[%{size_download} bytes, %{http_version}]\n' http://127.0.0.1:8080/user/1
+{"id":1,"name":"Alice","email":"alice@example.com","tags":["admin","engineer","python"]}
+
+[89 bytes, 1.1]
 </code></pre>
 
 <p class="site-block-paragraph">
-The output shows the JSON payload and its byte size. For user ID 1, you get roughly 110 bytes. Fetch all users, you get about 350 bytes.
+curl prints the JSON body and its size: 89 bytes for user 1, including the newline json.Encoder adds, over HTTP/1.1. The whole list at /users is 254 bytes, as the test below shows.
 </p>
 
 <h2>gRPC Implementation</h2>
@@ -143,7 +199,7 @@ Now the same service in gRPC. First, the Proto definition:
 
 package users;
 
-option go_package = "example.com/users";
+option go_package = "example.com/rpcbench/users";
 
 message User {
   int32 id = 1;
@@ -169,240 +225,259 @@ service UserService {
 </code></pre>
 
 <p class="site-block-paragraph">
-Generate the Go code with `protoc --go_out=. --go-grpc_out=. users.proto`. Then implement the service:
+The gRPC service itself is the userServer type in the program above; its not-found error comes from google.golang.org/grpc/codes. The project layout, and the commands that generate the code, build the module and start the server (we used protoc 3.21.12, grpc-go 1.85.0 and protobuf-go 1.36.12):
 </p>
 
-<pre><code class="language-go">package main
-
-import (
-	"context"
-	"log"
-	"net"
-
-	"example.com/users"
-	"google.golang.org/grpc"
-)
-
-type userServer struct {
-	users.UnimplementedUserServiceServer
-}
-
-var userDB = map[int32]*users.User{
-	1: {Id: 1, Name: "Alice", Email: "alice@example.com", Tags: []string{"admin", "engineer", "python"}},
-	2: {Id: 2, Name: "Bob", Email: "bob@example.com", Tags: []string{"engineer", "go", "rust"}},
-	3: {Id: 3, Name: "Charlie", Email: "charlie@example.com", Tags: []string{"manager", "sales"}},
-}
-
-func (s *userServer) GetUser(ctx context.Context, req *users.GetUserRequest) (*users.User, error) {
-	user, exists := userDB[req.Id]
-	if !exists {
-		return nil, grpc.Errorf(grpc.CodeNotFound, "user not found")
-	}
-	return user, nil
-}
-
-func (s *userServer) ListUsers(ctx context.Context, req *users.ListUsersRequest) (*users.UserList, error) {
-	var userList []*users.User
-	for _, u := range userDB {
-		userList = append(userList, u)
-	}
-	return &users.UserList{Users: userList}, nil
-}
-
-func main() {
-	lis, err := net.Listen("tcp", ":9090")
-	if err != nil {
-		log.Fatal(err)
-	}
-	s := grpc.NewServer()
-	users.RegisterUserServiceServer(s, &userServer{})
-	log.Println("gRPC server on :9090")
-	log.Fatal(s.Serve(lis))
-}
+<pre><code class="language-bash"># example.com/rpcbench
+#   users/users.proto
+#   server/main.go  server/wiresize_test.go
+#   client/main.go
+go mod init example.com/rpcbench
+go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+protoc --go_out=. --go_opt=paths=source_relative \
+       --go-grpc_out=. --go-grpc_opt=paths=source_relative users/users.proto
+go mod tidy
+go run ./server
 </code></pre>
 
 <h2>Measuring Wire Size</h2>
 
 <p class="site-block-paragraph">
-Create a client that captures the exact bytes sent over the network. For REST, use a raw HTTP client with tcpdump or a proxy. For gRPC, we will marshal the message and measure it.
-</p>
-
-<p class="site-block-paragraph">
-Here is a test that shows the exact wire size:
+Wire size means two different things. The first is the body: the JSON or protobuf bytes of one answer. This test sits in the server package and marshals the same users both ways:
 </p>
 
 <pre><code class="language-go">package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"log"
 	"testing"
 
-	"example.com/users"
+	"example.com/rpcbench/users"
 	"google.golang.org/protobuf/proto"
 )
 
+// The body each API sends for the same data: JSON as the REST handlers write it, protobuf as gRPC marshals it.
 func TestWireSize(t *testing.T) {
-	// REST JSON payload
-	restUser := map[string]interface{}{
-		"id":    1,
-		"name":  "Alice",
-		"email": "alice@example.com",
-		"tags":  []string{"admin", "engineer", "python"},
+	one, err := json.Marshal(db[1])
+	if err != nil {
+		t.Fatal(err)
 	}
-	restBytes, _ := json.Marshal(restUser)
-	fmt.Printf("REST single user: %d bytes\n", len(restBytes))
-
-	// gRPC protobuf payload
-	grpcUser := &users.User{
-		Id:    1,
-		Name:  "Alice",
-		Email: "alice@example.com",
-		Tags:  []string{"admin", "engineer", "python"},
+	onePB, err := proto.Marshal(toProto(db[1]))
+	if err != nil {
+		t.Fatal(err)
 	}
-	grpcBytes, _ := proto.Marshal(grpcUser)
-	fmt.Printf("gRPC single user: %d bytes\n", len(grpcBytes))
-
-	// Multiple users
-	var restList []map[string]interface{}
-	for i := 1; i <= 3; i++ {
-		restList = append(restList, map[string]interface{}{
-			"id":    i,
-			"name":  fmt.Sprintf("User%d", i),
-			"email": fmt.Sprintf("user%d@example.com", i),
-			"tags":  []string{"tag1", "tag2", "tag3"},
-		})
+	all, err := json.Marshal(allUsers())
+	if err != nil {
+		t.Fatal(err)
 	}
-	restMulti, _ := json.Marshal(restList)
-	fmt.Printf("REST three users: %d bytes\n", len(restMulti))
-
-	var grpcListUsers []*users.User
-	for i := 1; i <= 3; i++ {
-		grpcListUsers = append(grpcListUsers, &users.User{
-			Id:    int32(i),
-			Name:  fmt.Sprintf("User%d", i),
-			Email: fmt.Sprintf("user%d@example.com", i),
-			Tags:  []string{"tag1", "tag2", "tag3"},
-		})
+	list := &amp;users.UserList{}
+	for _, u := range allUsers() {
+		list.Users = append(list.Users, toProto(u))
 	}
-	grpcList := &users.UserList{Users: grpcListUsers}
-	grpcMulti, _ := proto.Marshal(grpcList)
-	fmt.Printf("gRPC three users: %d bytes\n", len(grpcMulti))
+	allPB, err := proto.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// json.Encoder in the handlers adds a newline after the JSON, so the REST body is one byte longer
+	t.Logf("one user:    JSON %d bytes, protobuf %d bytes", len(one)+1, len(onePB))
+	t.Logf("three users: JSON %d bytes, protobuf %d bytes", len(all)+1, len(allPB))
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-Run with `go test -v`. Typical results:
+Run it with go test -run TestWireSize -v ./server. Its output, the same on both machines we used:
 </p>
 
-<pre><code class="language-bash">REST single user: 110 bytes
-gRPC single user: 37 bytes
-REST three users: 350 bytes
-gRPC three users: 120 bytes
+<pre><code class="language-bash">=== RUN   TestWireSize
+    wiresize_test.go:34: one user:    JSON 89 bytes, protobuf 53 bytes
+    wiresize_test.go:35: three users: JSON 254 bytes, protobuf 151 bytes
+--- PASS: TestWireSize (0.00s)
 </code></pre>
 
 <p class="site-block-paragraph">
-gRPC wins on wire size by roughly 3x for this workload. That matters if you are sending millions of messages or have strict bandwidth limits. It does not matter if you call an API a few times per second.
+Protobuf is about 1.7x smaller here, because it sends field numbers instead of field names and encodes the id as a varint instead of text. The second meaning is what crosses the connection for one call, headers and framing included. The client in the next section counts the bytes it writes and reads on every connection: once the connections were open, a REST call moved 298 bytes (101 sent, 197 received) and a gRPC call 215 (79 and 136), about 28% less. With 16 callers sharing one gRPC connection, HTTP/2 header compression brought that down to 127 to 129 bytes per call. That matters if you send millions of messages or pay for bandwidth. It does not matter if you call an API a few times per second.
 </p>
 
 <h2>Measuring Latency</h2>
 
 <p class="site-block-paragraph">
-Wire size is one thing. Latency is another. gRPC uses HTTP/2 with persistent connections and binary framing. REST uses HTTP/1.1 or HTTP/2 depending on your server. We will measure the round-trip time for 1000 requests.
+Wire size is one thing. Latency is another. gRPC uses HTTP/2 with persistent connections and binary framing. REST uses HTTP/1.1 or HTTP/2 depending on your server. One client program measures three ways of calling: REST with keep-alive (Go's default), REST with keep-alive turned off, so every call opens a new TCP connection, and gRPC over one connection. It times every call after a warmup of 50 calls, and counts the bytes on each connection:
 </p>
 
-<p class="site-block-paragraph">
-REST client:
-</p>
-
-<pre><code class="language-go">package main
-
-import (
-	"fmt"
-	"io"
-	"net/http"
-	"time"
-)
-
-func benchmarkREST() {
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-	}
-	start := time.Now()
-	for i := 0; i &lt; 1000; i++ {
-		resp, err := client.Get("http://localhost:8080/user/1")
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
-		io.ReadAll(resp.Body)
-		resp.Body.Close()
-	}
-	elapsed := time.Since(start)
-	fmt.Printf("REST 1000 requests: %v (%.2f ms per request)\n", elapsed, elapsed.Seconds()*1000/1000)
-}
-
-func main() {
-	benchmarkREST()
-}
-</code></pre>
-
-<p class="site-block-paragraph">
-gRPC client:
-</p>
-
-<pre><code class="language-go">package main
+<pre><code class="language-go">// Calls the REST and the gRPC server in turn and reports, per call, the time and the bytes written to and read
+// from the TCP connection (HTTP headers, HTTP/2 frames and the body; TCP and IP headers are not counted).
+package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"io"
 	"log"
+	"net"
+	"net/http"
+	"sort"
+	"sync"
+	"sync/atomic"
 	"time"
 
-	"example.com/users"
+	"example.com/rpcbench/users"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func benchmarkGRPC() {
-	conn, err := grpc.Dial("localhost:9090", grpc.WithTransportCredentials(insecure.NewCredentials()))
+// counters adds up the bytes on every connection a client opens.
+type counters struct{ in, out atomic.Int64 }
+
+type countingConn struct {
+	net.Conn
+	c *counters
+}
+
+func (cc countingConn) Read(p []byte) (int, error) {
+	n, err := cc.Conn.Read(p)
+	cc.c.in.Add(int64(n))
+	return n, err
+}
+
+func (cc countingConn) Write(p []byte) (int, error) {
+	n, err := cc.Conn.Write(p)
+	cc.c.out.Add(int64(n))
+	return n, err
+}
+
+func (c *counters) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	conn, err := (&amp;net.Dialer{}).DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	return countingConn{conn, c}, nil
+}
+
+type result struct {
+	name       string
+	calls      int
+	wall       time.Duration
+	p50, p99   time.Duration
+	sent, recv float64 // bytes per call
+}
+
+// run makes n calls from each of callers goroutines, after a warmup, and measures the time and the bytes.
+func run(name string, callers, n int, cnt *counters, call func() error) result {
+	for i := 0; i &lt; 50; i++ { // warmup: connections open, pools fill
+		if err := call(); err != nil {
+			log.Fatalf("%s: %v", name, err)
+		}
+	}
+	cnt.in.Store(0)
+	cnt.out.Store(0)
+	lat := make([]time.Duration, callers*n)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for g := 0; g &lt; callers; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i &lt; n; i++ {
+				t := time.Now()
+				if err := call(); err != nil {
+					log.Fatalf("%s: %v", name, err)
+				}
+				lat[g*n+i] = time.Since(t)
+			}
+		}(g)
+	}
+	wg.Wait()
+	wall := time.Since(start)
+	sort.Slice(lat, func(i, j int) bool { return lat[i] &lt; lat[j] })
+	total := float64(callers * n)
+	return result{name, callers * n, wall, lat[len(lat)/2], lat[len(lat)*99/100],
+		float64(cnt.out.Load()) / total, float64(cnt.in.Load()) / total}
+}
+
+func main() {
+	callers := flag.Int("c", 1, "concurrent callers")
+	n := flag.Int("n", 2000, "calls per caller")
+	flag.Parse()
+
+	// REST with keep-alive (Go's default): one idle connection kept per caller
+	kaCnt := &amp;counters{}
+	keepAlive := &amp;http.Client{Transport: &amp;http.Transport{DialContext: kaCnt.dial, MaxIdleConnsPerHost: *callers}}
+	// REST without keep-alive: a new TCP connection for every call
+	noKACnt := &amp;counters{}
+	noKeepAlive := &amp;http.Client{Transport: &amp;http.Transport{DialContext: noKACnt.dial, DisableKeepAlives: true}}
+	restCall := func(cl *http.Client) func() error {
+		return func() error {
+			resp, err := cl.Get("http://127.0.0.1:8080/user/1")
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			return err
+		}
+	}
+
+	// gRPC: one connection; concurrent calls share it as HTTP/2 streams
+	grpcCnt := &amp;counters{}
+	conn, err := grpc.NewClient("127.0.0.1:9090",
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
+			return grpcCnt.dial(ctx, "tcp", addr)
+		}))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer conn.Close()
-
 	client := users.NewUserServiceClient(conn)
-	ctx := context.Background()
-
-	start := time.Now()
-	for i := 0; i &lt; 1000; i++ {
-		_, err := client.GetUser(ctx, &users.GetUserRequest{Id: 1})
-		if err != nil {
-			fmt.Println("Error:", err)
-			return
-		}
+	grpcCall := func() error {
+		_, err := client.GetUser(context.Background(), &amp;users.GetUserRequest{Id: 1})
+		return err
 	}
-	elapsed := time.Since(start)
-	fmt.Printf("gRPC 1000 requests: %v (%.2f ms per request)\n", elapsed, elapsed.Seconds()*1000/1000)
-}
 
-func main() {
-	benchmarkGRPC()
+	fmt.Printf("%d caller(s) x %d calls, get user 1\n", *callers, *n)
+	fmt.Printf("%-21s %9s %9s %9s %11s %11s\n", "", "calls/s", "p50", "p99", "bytes sent", "bytes recv")
+	for _, r := range []result{
+		run("REST, keep-alive", *callers, *n, kaCnt, restCall(keepAlive)),
+		run("REST, no keep-alive", *callers, *n, noKACnt, restCall(noKeepAlive)),
+		run("gRPC", *callers, *n, grpcCnt, grpcCall),
+	} {
+		fmt.Printf("%-21s %9.0f %9v %9v %11.0f %11.0f\n", r.name, float64(r.calls)/r.wall.Seconds(),
+			r.p50.Round(time.Microsecond), r.p99.Round(time.Microsecond), r.sent, r.recv)
+	}
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-On a local machine, results look like:
+We ran it on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, 2 vCPUs, Go 1.27.4, grpc-go 1.85.0), client and server on the same machine: five runs with one caller and three with 16 callers on each. The third one-caller run and the first 16-caller run on the AMD EPYC 9V74 runner:
 </p>
 
-<pre><code class="language-bash">REST 1000 requests: 245ms (0.25 ms per request)
-gRPC 1000 requests: 85ms (0.09 ms per request)
+<pre><code class="language-bash">$ ./cli -c 1 -n 2000
+1 caller(s) x 2000 calls, get user 1
+                        calls/s       p50       p99  bytes sent  bytes recv
+REST, keep-alive           8237     118µs     168µs         101         197
+REST, no keep-alive        3577     276µs     374µs         120         216
+gRPC                       6381     152µs     237µs          79         136
+
+$ ./cli -c 16 -n 500
+16 caller(s) x 500 calls, get user 1
+                        calls/s       p50       p99  bytes sent  bytes recv
+REST, keep-alive          32692     362µs   2.566ms         101         197
+REST, no keep-alive        8886   1.642ms   4.091ms         120         216
+gRPC                      36330     403µs   1.146ms          35          92
 </code></pre>
 
 <p class="site-block-paragraph">
-gRPC is faster because it reuses the connection. After the first request, each new request travels on an already-open HTTP/2 stream. REST either opens a new connection per request (if keep-alive is not configured) or reuses one with more overhead. gRPC still wins in a fair comparison, but the gap shrinks if REST has keep-alive enabled.
+That is not what most comparisons claim. With one caller, REST with keep-alive handled 27 to 31% more calls per second than gRPC on the EPYC 9V74 runner (median 117 to 121 µs against 151 to 152 µs) and 18 to 21% more on the EPYC 7763 runner (182 to 183 µs against 210 to 214 µs). For a message this small, HTTP/1.1 with JSON did less work per call than HTTP/2 with protobuf. Turning keep-alive off cost more than either protocol choice: REST then handled less than half as many calls, because every call opened and closed a TCP connection.
+</p>
+
+<p class="site-block-paragraph">
+With 16 callers the picture shifts toward gRPC. Its throughput varied from run to run (17,700 to 36,300 calls per second, against 18,200 to 32,700 for REST with keep-alive), but its p99 was lower in five of the six runs: 1.1 to 3.0 ms against 2.4 to 4.2 ms. In those runs all 16 gRPC callers shared one HTTP/2 connection, while REST used 16 connections.
+</p>
+
+<p class="site-block-paragraph">
+Loopback hides the network. With 1 ms of delay added each way (tc netem; ping then measured a round trip of about 2.1 ms), the protocol stopped mattering for a single caller: REST with keep-alive and gRPC both made 454 to 467 calls per second, one round trip per call, while REST without keep-alive made 229 to 233, because the TCP handshake added a second round trip. With 16 callers, REST with keep-alive made 7,076 to 7,237 calls per second and gRPC 6,725 to 7,064, and gRPC's p99 was lower in all four runs (2.6 to 3.2 ms against 3.5 to 3.9 ms). On a real network the round trip dominates, so get connection reuse right first; gRPC's measured advantages are fewer bytes per call and a lower tail under concurrent load, not a faster single call.
 </p>
 
 <h2>When REST Still Wins</h2>
@@ -440,14 +515,19 @@ Fifth, single-page microservices. If you have one service that rarely talks to a
 <th>gRPC</th>
 </tr>
 <tr>
-<td>Wire Size (3 users)</td>
-<td>350 bytes</td>
-<td>120 bytes</td>
+<td>Body size, 3 users (our test)</td>
+<td>254 bytes</td>
+<td>151 bytes</td>
 </tr>
 <tr>
-<td>Latency per request (after warmup)</td>
-<td>0.25 ms</td>
-<td>0.09 ms</td>
+<td>Bytes on the connection per call (our test)</td>
+<td>298</td>
+<td>215 (127 to 129 with 16 callers)</td>
+</tr>
+<tr>
+<td>Median call, 1 caller, loopback (our test)</td>
+<td>117 to 183 µs</td>
+<td>151 to 214 µs</td>
 </tr>
 <tr>
 <td>Browser compatible</td>
@@ -479,7 +559,7 @@ Fifth, single-page microservices. If you have one service that rarely talks to a
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC. In reality, your production server has keep-alive enabled. Always test realistically. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows how big the keep-alive gap is on its own.
+One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC: in our test it handled less than half as many calls per second with keep-alive off. In reality, your production server has keep-alive enabled. Always test realistically. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows how big the keep-alive gap is on its own.
 </p>
 
 <p class="site-block-paragraph">
@@ -501,7 +581,7 @@ If your service needs to be called from both internal services and browsers, con
 </p>
 
 <p class="site-block-paragraph">
-For more on the HTTP layer itself and how to handle dynamic HTTP types, understand what <a href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">actually happens when you read HTTP types</a>. This knowledge helps you decide whether binary formats like gRPC are even necessary for your use case.
+For more on the HTTP layer itself and how to handle dynamic HTTP types, understand what <a href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">actually happens when you read HTTP types</a>. This knowledge helps you decide whether binary formats like gRPC are even necessary for your use case. Our <a href="/category/http/">HTTP articles</a> cover more of what runs beneath both.
 </p>
 
 <h2>FAQ</h2>
@@ -521,7 +601,7 @@ Yes. Build your core logic once, expose it via gRPC for internal services, and s
 <h3>Is gRPC faster for small payloads?</h3>
 
 <p class="site-block-paragraph">
-Yes, because the protocol overhead is smaller and connections are reused. But the gain is in milliseconds. If your entire operation takes 100ms, gRPC saves maybe 20ms. If it takes 5ms, the gain is irrelevant.
+Not by default. In our Go test with a 53-byte message, REST with keep-alive was faster on loopback and level with gRPC over a 2 ms round trip. gRPC did send fewer bytes per call (215 against 298, and 127 to 129 with 16 callers on one connection), and its p99 was lower under concurrent load. Measure with your own payloads: message size, language runtime and the number of concurrent calls all move the result.
 </p>
 
 <h3>Does gRPC work with JavaScript?</h3>
@@ -533,7 +613,7 @@ Not natively in browsers. gRPC-Web adds a proxy layer. Alternatively, serve both
 <h3>What about HTTP/2 for REST?</h3>
 
 <p class="site-block-paragraph">
-HTTP/2 improves REST performance significantly through multiplexing and header compression. With HTTP/2 enabled, REST and gRPC latency gaps narrow. Still, gRPC is optimized for binary protocols and does marginally better, but the engineering cost to switch may not be worth it.
+HTTP/2 gives REST the same multiplexing and header compression (HPACK) that gRPC gets, so many concurrent calls can share one connection. We did not measure REST over HTTP/2: the REST numbers above are HTTP/1.1, as curl reported. With a single caller there is nothing to multiplex; any gain would show up with many concurrent calls.
 </p>
 
 <h3>Should I learn protobuf?</h3>
@@ -541,6 +621,9 @@ HTTP/2 improves REST performance significantly through multiplexing and header c
 <p class="site-block-paragraph">
 If you are building a service mesh or internal platform with many services, yes. If you are building one service, no. JSON and REST are sufficient and easier to debug.
 </p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">The measurements above come from our own runs on two GitHub Actions Linux runners in November 2026; the machines and versions are listed with the results. The behavior they explain is documented here:</p>
+<ul><li><a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md">gRPC over HTTP/2 (grpc/grpc, PROTOCOL-HTTP2.md)</a>: every gRPC call is an HTTP/2 POST, and each message carries a length prefix</li><li><a href="https://protobuf.dev/programming-guides/encoding/">Protocol Buffers: Encoding</a>: field numbers and varints instead of field names and text</li><li><a href="https://www.rfc-editor.org/rfc/rfc7541">RFC 7541: HPACK, Header Compression for HTTP/2</a>: why repeated headers shrink on a shared connection</li><li><a href="https://pkg.go.dev/google.golang.org/grpc/codes">grpc-go: codes</a>: codes.NotFound, the status the server returns for a missing user</li><li><a href="https://pkg.go.dev/net/http#Transport">Go net/http: Transport</a>: keep-alive is on by default; DisableKeepAlives turns it off</li><li><a href="https://man7.org/linux/man-pages/man8/tc-netem.8.html">tc-netem(8), Linux manual page</a>: adding delay to an interface, as we did to simulate a network</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to read dynamic http type</a></li><li><a href="/springAlternatives/spring-cant-work-with-another-clients.html">Spring cant work with another clients</a></li></ul><p><a href="/category/http/">More in HTTP Requests and Authentication</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>

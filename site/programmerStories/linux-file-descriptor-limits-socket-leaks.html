@@ -4,19 +4,19 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="max-image-preview:large" />
-<title>Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max | Code Beneath</title>
+<title>Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath</title>
 <meta name="description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
 <link rel="canonical" href="https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html" />
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="Code Beneath" />
-<meta property="og:title" content="Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max | Code Beneath" />
+<meta property="og:title" content="Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath" />
 <meta property="og:description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
 <meta property="og:url" content="https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html" />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max | Code Beneath" />
+<meta name="twitter:title" content="Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath" />
 <meta name="twitter:description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max", "name": "Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max", "description": "Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix \"too many open files\" errors using /proc/sys/fs/file-max configuration.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-11-06", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max", "item": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "description": "Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix \"too many open files\" errors using /proc/sys/fs/file-max configuration.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-11-06", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "item": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
@@ -46,7 +46,7 @@
 </ul></div></div></div></nav></div></div></header>
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
-<h1 class="site-block-post-title">Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max</h1>
+<h1 class="site-block-post-title">Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit</h1>
 <div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-06">November 6, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">

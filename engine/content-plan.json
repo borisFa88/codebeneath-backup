@@ -353,7 +353,7 @@
     {
       "id": "go-defer-order-stack-unwinding",
       "cluster": "languages",
-      "title": "Go Defer Order and Stack Unwinding: Execution Gotchas Explained",
+      "title": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained",
       "slug": "go-defer-order-stack-unwinding",
       "target_keyword": "golang defer execution order multiple defer statements",
       "intent": "Master the non-intuitive order of deferred function execution in Go",
@@ -505,7 +505,7 @@
     {
       "id": "linux-file-descriptor-limits-socket-leaks",
       "cluster": "security",
-      "title": "Linux file Descriptor Limits and Socket Leaks: ulimit and /proc/sys/fs/file-max",
+      "title": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit",
       "slug": "linux-file-descriptor-limits-socket-leaks",
       "target_keyword": "linux file descriptor limit socket leak ulimit example",
       "intent": "Diagnose and fix too many open files errors in production",
