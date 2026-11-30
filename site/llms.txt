@@ -11,6 +11,8 @@ The measured articles carry code we compiled and ran on Linux, with the output, 
 - [Linux Processes and System Calls, Traced With strace](https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html): Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do.
 - [REST vs gRPC: A Practical Comparison With Code](https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html): REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.
 - [JVM Garbage Collection Explained: G1, ZGC and When to Tune](https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html): JVM garbage collection explained: learn how G1, ZGC collectors work, when to tune GC settings, and reduce latency spikes in production Java applications.
+- [Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE](https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html): Debug why Linux processes fail with strace. See exact system calls behind permission denied and EADDRINUSE errors with runnable examples and output.
+- [TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters](https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html): TCP Nagle algorithm batches small packets for efficiency but adds latency. Learn when TCP_NODELAY matters with runnable Go and Python examples.
 
 ## Author
 - [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters | Code Beneath" />
 <meta name="twitter:description" content="TCP Nagle algorithm batches small packets for efficiency but adds latency. Learn when TCP_NODELAY matters with runnable Go and Python examples." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters", "name": "TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters", "description": "TCP Nagle algorithm batches small packets for efficiency but adds latency. Learn when TCP_NODELAY matters with runnable Go and Python examples.", "url": "https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html", "inLanguage": "en-US", "dateModified": "2026-11-13", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters", "name": "TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters", "description": "TCP Nagle algorithm batches small packets for efficiency but adds latency. Learn when TCP_NODELAY matters with runnable Go and Python examples.", "url": "https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters", "item": "https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,8 +47,9 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">TCP Nagle's Algorithm and Immediate Send: When TCP_NODELAY Matters</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-13">November 13, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> Nagle's algorithm holds back a small write while earlier data is still unacknowledged, and the receiver's delayed ACK can hold that acknowledgment back for 40 ms on Linux. Together they cost a request written in two small pieces 41 ms per round trip in our test, in Go and in Python alike; with TCP_NODELAY the same round trip took 0.023 to 0.031 ms. Go sets TCP_NODELAY on every TCP connection by default; Python and C leave Nagle on until you set it.</p>
 <p class="site-block-paragraph">
 TCP Nagle algorithm batches small data segments to reduce network overhead, but it can silently add tens or hundreds of milliseconds of latency to your messages. If you are building a low-latency system, interactive application, or debugging mysterious 40ms delays in your <a href="/notOnlyHttp/tcp-udp-socket.html">TCP sockets</a>, you need to understand when TCP batching hurts and how to control it with TCP_NODELAY. The tcp nagle algorithm tcp nodelay example golang python code in this article will show you exactly what happens under the hood and when to disable Nagle on your sockets.
 </p>
@@ -56,186 +57,172 @@ TCP Nagle algorithm batches small data segments to reduce network overhead, but 
 <h2>How Nagle's Algorithm Works</h2>
 
 <p class="site-block-paragraph">
-Nagle's algorithm is enabled by default on TCP sockets. It works like this: if you write a small segment (typically smaller than the maximum segment size, or MSS) and there is outstanding unacknowledged data from a previous send, the kernel will not transmit immediately. Instead, it buffers the data and waits for either:
+Nagle's algorithm is enabled by default on TCP sockets in the kernel (Go is the exception: its net package turns it off on every connection). It works like this: if you write a small segment (typically smaller than the maximum segment size, or MSS) and there is outstanding unacknowledged data from a previous send, the kernel will not transmit immediately. Instead, it buffers the data and waits for either:
 </p>
 
 <ul>
 <li>The outstanding data to be acknowledged (ACK received), or</li>
 <li>A full MSS worth of data to accumulate, or</li>
-<li>A timeout (usually hundreds of milliseconds)</li>
+<li>Nothing else: the algorithm has no timer of its own, so the wait ends when the ACK arrives</li>
 </ul>
 
 <p class="site-block-paragraph">
-The intent is noble: reduce the number of tiny packets floating through the network. On a congested WAN in 1985 when Nagle proposed this, sending 40-byte packets with 20-byte headers wasted bandwidth. Today, local area networks and cloud infrastructure have different characteristics, but Nagle is still the default. Many applications never notice because they are I/O bound at the application level anyway. But anything interactive, real-time, or request-response with small messages will see the penalty.
+The intent is noble: reduce the number of tiny packets floating through the network. John Nagle described the problem in RFC 896 in January 1984: a character typed at a keyboard travelled in a 41-byte packet, one byte of data and 40 bytes of header. Today, local area networks and cloud infrastructure have different characteristics, but Nagle is still the default. Many applications never notice because they are I/O bound at the application level anyway. But anything interactive, real-time, or request-response with small messages will see the penalty.
 </p>
 
 <h2>The Hidden Interaction with Delayed ACKs</h2>
 
 <p class="site-block-paragraph">
-Nagle becomes even more problematic when combined with delayed ACKs. The TCP specification allows receivers to delay acknowledgments by up to 40 milliseconds to piggyback them on outgoing data. Here is what happens:
+Nagle becomes even more problematic when combined with delayed ACKs. RFC 1122 lets a receiver delay an acknowledgment, hoping to piggyback it on outgoing data, as long as the delay is under 0.5 seconds. Linux waits at least 40 ms and at most 200 ms (TCP_DELACK_MIN and TCP_DELACK_MAX in its source). Here is what happens when a client writes one request in two small pieces:
 </p>
 
 <ol>
-<li>Client sends a small request (e.g., 10 bytes) while there is no outstanding data, so it goes out immediately.</li>
-<li>Server receives it, but since there is no immediate reply to send, the TCP stack delays the ACK by up to 40ms in hope of piggybacking it on application data.</li>
-<li>Server application sends a small reply (e.g., 20 bytes). The kernel has unacknowledged data from the client (not yet ACKed), so Nagle delays this reply too.</li>
-<li>The ACK finally arrives and triggers Nagle to release the buffered reply. Total latency: 40ms+ just from protocol overhead.</li>
+<li>The client writes a 4-byte header. Nothing is unacknowledged yet, so it goes out at once.</li>
+<li>The client writes the 4-byte body. The header is not acknowledged yet, so Nagle holds the body back.</li>
+<li>The server has half a request and nothing to send, so it delays its ACK, hoping to piggyback it on a reply.</li>
+<li>The delayed ACK fires after about 40 ms, the body goes out, and the server replies. Every round trip pays it.</li>
 </ol>
 
 <p class="site-block-paragraph">
-This is not a theoretical problem. It is a common culprit in request-response protocols like databases, caches, and RPC systems.
+It shows up wherever a request is written in more than one small piece before the reply is read. Our measurements below show it, and so does the packet trace.
 </p>
 
 <h2>Disabling Nagle with TCP_NODELAY</h2>
 
 <p class="site-block-paragraph">
-To disable Nagle, set the TCP_NODELAY socket option to 1. This tells the kernel: send every write immediately, do not buffer waiting for ACKs or a full MSS. The trade-off is slightly higher overhead on large bulk transfers, but for interactive workloads the latency win is worth it.
+To disable Nagle, set the TCP_NODELAY socket option to 1. This tells the kernel: send every write immediately, do not buffer waiting for ACKs or a full MSS. In Go you rarely have to: the net package sets TCP_NODELAY on every TCP connection, and SetNoDelay(false) is how you turn Nagle back on.
 </p>
 
 <h2>Runnable Go Example with Latency Measurement</h2>
 
 <p class="site-block-paragraph">
-Below is a complete server and client in Go that demonstrate the latency difference. We will run it twice: once with Nagle (TCP_NODELAY = 0, the default) and once with it disabled.
+Below is a complete Go program that sends a request as two small writes, a 4-byte header and a 4-byte body, and waits for a 2-byte reply, 50 times in each mode. Because Go turns Nagle off by default, the first mode calls SetNoDelay(false) on both ends to turn it on:
 </p>
 
-<pre><code class="language-go">package main
+<pre><code class="language-go">// A request sent as two small writes (a 4-byte header, then a 4-byte body) and a reply that comes only after the
+// whole request: the pattern in which Nagle's algorithm and delayed ACKs wait for each other.
+package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
+	"log"
 	"net"
+	"sort"
 	"time"
 )
 
-func nagleServer(port int, disableNagle bool, results chan string) {
-	listener, err := net.ListenTCP("tcp", &amp;net.TCPAddr{Port: port})
+func server(ln *net.TCPListener, noDelay bool) {
+	conn, err := ln.AcceptTCP()
 	if err != nil {
-		results &lt;- fmt.Sprintf("Listen error: %v", err)
-		return
-	}
-	defer listener.Close()
-
-	conn, err := listener.AcceptTCP()
-	if err != nil {
-		results &lt;- fmt.Sprintf("Accept error: %v", err)
-		return
+		log.Fatal(err)
 	}
 	defer conn.Close()
-
-	if disableNagle {
-		err = conn.SetNoDelay(true)
-		if err != nil {
-			results &lt;- fmt.Sprintf("SetNoDelay error: %v", err)
+	if err := conn.SetNoDelay(noDelay); err != nil { // Go's default is true: Nagle off
+		log.Fatal(err)
+	}
+	req := make([]byte, 8)
+	for {
+		if _, err := io.ReadFull(conn, req); err != nil {
+			return // the client closed the connection
+		}
+		if _, err := conn.Write([]byte("OK")); err != nil {
 			return
 		}
 	}
-
-	buf := make([]byte, 1024)
-	n, err := conn.Read(buf)
-	if err != nil {
-		results &lt;- fmt.Sprintf("Read error: %v", err)
-		return
-	}
-
-	serverRecvTime := time.Now()
-	fmt.Printf("[SERVER] Received %d bytes at %v\n", n, serverRecvTime)
-
-	time.Sleep(10 * time.Millisecond)
-
-	_, err = conn.Write([]byte("OK"))
-	if err != nil {
-		results &lt;- fmt.Sprintf("Write error: %v", err)
-		return
-	}
-
-	results &lt;- "server_ok"
 }
 
-func nagleClient(port int, disableNagle bool, results chan string) {
-	time.Sleep(100 * time.Millisecond)
-
-	conn, err := net.DialTCP("tcp", nil, &amp;net.TCPAddr{Port: port})
+func measure(noDelay bool, rounds int) []time.Duration {
+	ln, err := net.ListenTCP("tcp", &amp;net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
-		results &lt;- fmt.Sprintf("Dial error: %v", err)
-		return
+		log.Fatal(err)
+	}
+	defer ln.Close()
+	go server(ln, noDelay)
+	conn, err := net.DialTCP("tcp", nil, ln.Addr().(*net.TCPAddr))
+	if err != nil {
+		log.Fatal(err)
 	}
 	defer conn.Close()
-
-	if disableNagle {
-		err = conn.SetNoDelay(true)
-		if err != nil {
-			results &lt;- fmt.Sprintf("SetNoDelay error: %v", err)
-			return
+	if err := conn.SetNoDelay(noDelay); err != nil {
+		log.Fatal(err)
+	}
+	reply := make([]byte, 2)
+	lat := make([]time.Duration, rounds)
+	for i := range lat {
+		start := time.Now()
+		if _, err := conn.Write([]byte("HEAD")); err != nil { // goes out at once
+			log.Fatal(err)
 		}
+		if _, err := conn.Write([]byte("BODY")); err != nil { // with Nagle on, waits for the ACK of HEAD
+			log.Fatal(err)
+		}
+		if _, err := io.ReadFull(conn, reply); err != nil {
+			log.Fatal(err)
+		}
+		lat[i] = time.Since(start)
 	}
-
-	clientSendTime := time.Now()
-	_, err = conn.Write([]byte("PING"))
-	if err != nil {
-		results &lt;- fmt.Sprintf("Write error: %v", err)
-		return
-	}
-	fmt.Printf("[CLIENT] Sent request at %v\n", clientSendTime)
-
-	buf := make([]byte, 1024)
-	n, err := conn.Read(buf)
-	if err != nil {
-		results &lt;- fmt.Sprintf("Read error: %v", err)
-		return
-	}
-
-	clientRecvTime := time.Now()
-	fmt.Printf("[CLIENT] Received %d bytes at %v\n", n, clientRecvTime)
-	fmt.Printf("[CLIENT] Round-trip latency: %v\n", clientRecvTime.Sub(clientSendTime))
-
-	results &lt;- "client_ok"
+	return lat
 }
 
 func main() {
-	fmt.Println("=== Test 1: Nagle ENABLED (TCP_NODELAY = 0) ===")
-	port1 := 9001
-	results1 := make(chan string, 2)
-	go nagleServer(port1, false, results1)
-	go nagleClient(port1, false, results1)
-	&lt;-results1
-	&lt;-results1
-	time.Sleep(500 * time.Millisecond)
-
-	fmt.Println("\n=== Test 2: Nagle DISABLED (TCP_NODELAY = 1) ===")
-	port2 := 9002
-	results2 := make(chan string, 2)
-	go nagleServer(port2, true, results2)
-	go nagleClient(port2, true, results2)
-	&lt;-results2
-	&lt;-results2
+	rounds := flag.Int("n", 50, "round trips per mode")
+	flag.Parse()
+	for _, noDelay := range []bool{false, true} {
+		lat := measure(noDelay, *rounds)
+		sorted := append([]time.Duration(nil), lat...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i] &lt; sorted[j] })
+		name := "Nagle on:  SetNoDelay(false)"
+		if noDelay {
+			name = "Nagle off: SetNoDelay(true), Go's default"
+		}
+		fmt.Printf("%-42s first %9v  median %9v  max %9v\n", name, lat[0].Round(time.Microsecond),
+			sorted[len(sorted)/2].Round(time.Microsecond), sorted[len(sorted)-1].Round(time.Microsecond))
+	}
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-Run this code:
+Build and run it:
 </p>
 
-<pre><code class="language-bash">go run nagle_test.go
+<pre><code class="language-bash">go build -o nagle nagle.go
+./nagle -n 50
 </code></pre>
 
 <p class="site-block-paragraph">
-On a local machine, you will see output like:
+Three runs on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, 2 vCPUs, AMD EPYC 9V45, Go 1.27.4):
 </p>
 
-<pre><code class="language-bash">=== Test 1: Nagle ENABLED (TCP_NODELAY = 0) ===
-[CLIENT] Sent request at 2024-01-15 10:23:45.123456 +0000 UTC
-[SERVER] Received 123456789 bytes at 2024-01-15 10:23:45.125678 +0000 UTC
-[CLIENT] Received 2 bytes at 2024-01-15 10:23:45.165890 +0000 UTC
-[CLIENT] Round-trip latency: 42.434ms
-
-=== Test 2: Nagle DISABLED (TCP_NODELAY = 1) ===
-[CLIENT] Sent request at 2024-01-15 10:23:45.488123 +0000 UTC
-[SERVER] Received 2 bytes at 2024-01-15 10:23:45.488234 +0000 UTC
-[CLIENT] Received 2 bytes at 2024-01-15 10:23:45.488345 +0000 UTC
-[CLIENT] Round-trip latency: 222us
+<pre><code class="language-bash">$ ./nagle -n 50
+Nagle on:  SetNoDelay(false)               first      60µs  median      41ms  max  42.005ms
+Nagle off: SetNoDelay(true), Go's default  first      40µs  median      23µs  max      41µs
+$ ./nagle -n 50
+Nagle on:  SetNoDelay(false)               first      41µs  median  41.008ms  max  41.065ms
+Nagle off: SetNoDelay(true), Go's default  first      48µs  median      25µs  max      48µs
+$ ./nagle -n 50
+Nagle on:  SetNoDelay(false)               first      51µs  median  41.002ms  max  41.072ms
+Nagle off: SetNoDelay(true), Go's default  first      39µs  median      23µs  max      39µs
 </code></pre>
 
 <p class="site-block-paragraph">
-The difference is stark: 42ms with Nagle versus 222 microseconds without it. That 42ms is the sum of delayed ACK and Nagle buffering. In production, you might see even more variance if the network or server is under load.
+With Nagle on, the median round trip was 41.0 ms; with it off, 23 to 25 µs. The first round trip was fast even with Nagle on (41 to 60 µs): its ACK was not delayed. From the second on, every round trip waited about 41 ms. tcpdump on the loopback interface shows that wait, here for a Python client and server doing the same two-write request on port 9555 (sudo tcpdump -i lo -n -tt 'tcp port 9555'):
+</p>
+
+<pre><code class="language-bash">1796033836.252466 IP 127.0.0.1.41958 &gt; 127.0.0.1.9555: Flags [P.], seq 33:37, ack 9, win 64, options [nop,nop,TS val 219506330 ecr 5898736], length 4
+1796033836.293345 IP 127.0.0.1.9555 &gt; 127.0.0.1.41958: Flags [.], ack 37, win 64, options [nop,nop,TS val 5898777 ecr 219506330], length 0
+1796033836.293362 IP 127.0.0.1.41958 &gt; 127.0.0.1.9555: Flags [P.], seq 37:41, ack 9, win 64, options [nop,nop,TS val 219506371 ecr 5898777], length 4
+1796033836.293376 IP 127.0.0.1.9555 &gt; 127.0.0.1.41958: Flags [.], ack 41, win 64, options [nop,nop,TS val 5898777 ecr 219506371], length 0
+1796033836.293417 IP 127.0.0.1.9555 &gt; 127.0.0.1.41958: Flags [P.], seq 9:11, ack 41, win 64, options [nop,nop,TS val 5898777 ecr 219506371], length 2
+</code></pre>
+
+<p class="site-block-paragraph">
+The 4-byte header leaves; the server's empty ACK comes 40.9 ms later; only then does the 4-byte body leave, and the 2-byte reply follows at once.
+</p>
+
+<p class="site-block-paragraph">
+The version first published here named its file nagle_test.go, which go run refuses ("go: cannot run *_test.go files"). Built under another name, both of its tests took about 10.3 ms, the server's 10 ms sleep: Go had turned Nagle off in both, and a single small write is never held back anyway.
 </p>
 
 <h2>Runnable Python Example</h2>
@@ -244,88 +231,67 @@ The difference is stark: 42ms with Nagle versus 222 microseconds without it. Tha
 Python's socket module also supports TCP_NODELAY. Here is the equivalent example:
 </p>
 
-<pre><code class="language-python">import socket
-import time
+<pre><code class="language-python"># The same two-write request in Python, where Nagle's algorithm is on unless you set TCP_NODELAY.
+import socket
+import statistics
 import threading
-from datetime import datetime
+import time
 
-def nagle_server(port, disable_nagle, results):
-    server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server_socket.bind(('127.0.0.1', port))
-    server_socket.listen(1)
 
-    try:
-        conn, addr = server_socket.accept()
-        if disable_nagle:
-            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+def server(listener, nodelay):
+    conn, _ = listener.accept()
+    if nodelay:
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    with conn:
+        while True:
+            req = b""
+            while len(req) &lt; 8:
+                chunk = conn.recv(8 - len(req))
+                if not chunk:
+                    return  # the client closed the connection
+                req += chunk
+            conn.sendall(b"OK")
 
-        data = conn.recv(1024)
-        server_recv_time = datetime.now()
-        print(f"[SERVER] Received {len(data)} bytes at {server_recv_time}")
 
-        time.sleep(0.010)
+def measure(nodelay, rounds=50):
+    listener = socket.create_server(("127.0.0.1", 0))
+    t = threading.Thread(target=server, args=(listener, nodelay), daemon=True)
+    t.start()
+    client = socket.create_connection(listener.getsockname())
+    if nodelay:
+        client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    lat = []
+    for _ in range(rounds):
+        start = time.perf_counter()
+        client.sendall(b"HEAD")  # goes out at once
+        client.sendall(b"BODY")  # with Nagle on, waits for the ACK of HEAD
+        reply = b""
+        while len(reply) &lt; 2:
+            reply += client.recv(2 - len(reply))
+        lat.append((time.perf_counter() - start) * 1000)
+    client.close()
+    t.join()
+    listener.close()
+    return lat
 
-        conn.sendall(b"OK")
-        results.append("server_ok")
-        conn.close()
-    finally:
-        server_socket.close()
 
-def nagle_client(port, disable_nagle, results):
-    time.sleep(0.1)
-
-    client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    if disable_nagle:
-        client_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-
-    try:
-        client_socket.connect(('127.0.0.1', port))
-        client_send_time = datetime.now()
-        client_socket.sendall(b"PING")
-        print(f"[CLIENT] Sent request at {client_send_time}")
-
-        data = client_socket.recv(1024)
-        client_recv_time = datetime.now()
-        print(f"[CLIENT] Received {len(data)} bytes at {client_recv_time}")
-        latency = (client_recv_time - client_send_time).total_seconds() * 1000
-        print(f"[CLIENT] Round-trip latency: {latency:.3f}ms")
-        results.append("client_ok")
-    finally:
-        client_socket.close()
-
-if __name__ == "__main__":
-    print("=== Test 1: Nagle ENABLED (TCP_NODELAY = 0) ===")
-    results1 = []
-    port1 = 9001
-    server_thread1 = threading.Thread(target=nagle_server, args=(port1, False, results1))
-    client_thread1 = threading.Thread(target=nagle_client, args=(port1, False, results1))
-    server_thread1.start()
-    client_thread1.start()
-    server_thread1.join()
-    client_thread1.join()
-    time.sleep(0.5)
-
-    print("\n=== Test 2: Nagle DISABLED (TCP_NODELAY = 1) ===")
-    results2 = []
-    port2 = 9002
-    server_thread2 = threading.Thread(target=nagle_server, args=(port2, True, results2))
-    client_thread2 = threading.Thread(target=nagle_client, args=(port2, True, results2))
-    server_thread2.start()
-    client_thread2.start()
-    server_thread2.join()
-    client_thread2.join()
+for nodelay in (False, True):
+    lat = measure(nodelay)
+    name = "TCP_NODELAY set:" if nodelay else "default (Nagle on):"
+    print(f"{name:20} first {lat[0]:7.3f} ms  median {statistics.median(lat):7.3f} ms  max {max(lat):7.3f} ms")
 </code></pre>
 
 <p class="site-block-paragraph">
 Run it:
 </p>
 
-<pre><code class="language-bash">python3 nagle_test.py
+<pre><code class="language-bash">$ python3 nagle.py
+default (Nagle on):  first   0.052 ms  median  40.994 ms  max  41.076 ms
+TCP_NODELAY set:     first   0.063 ms  median   0.030 ms  max   0.063 ms
 </code></pre>
 
 <p class="site-block-paragraph">
-You will see similar results: 40-50ms with Nagle, less than 1ms with TCP_NODELAY disabled.
+Python leaves Nagle on, so the default is the slow one: in three runs the median was 41.0 ms per round trip, and 0.030 to 0.031 ms with TCP_NODELAY set. (The single-write version first published here took about 10.3 ms both ways.)
 </p>
 
 <h2>When to Use TCP_NODELAY</h2>
@@ -382,16 +348,16 @@ You will see similar results: 40-50ms with Nagle, less than 1ms with TCP_NODELAY
 <h2>Setting TCP_NODELAY in Different Languages</h2>
 
 <p class="site-block-paragraph">
-For <a href="/nonJava/go-lang.html">Go</a>, use conn.SetNoDelay(true) on a *net.TCPConn. For Python, use socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1). In C:
+For <a href="/nonJava/go-lang.html">Go</a>, there is nothing to do: TCP connections start with SetNoDelay(true), and SetNoDelay(false) turns Nagle back on. For Python, use socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1). In C:
 </p>
 
 <pre><code class="language-c">#include &lt;stdio.h&gt;
-#include &lt;stdlib.h&gt;
-#include &lt;string.h&gt;
+#include &lt;netinet/in.h&gt;
 #include &lt;netinet/tcp.h&gt;
 #include &lt;sys/socket.h&gt;
+#include &lt;unistd.h&gt;
 
-int main() {
+int main(void) {
     int sockfd = socket(AF_INET, SOCK_STREAM, 0);
     if (sockfd &lt; 0) {
         perror("socket");
@@ -399,61 +365,68 @@ int main() {
     }
 
     int flag = 1;
-    if (setsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, (char *)&amp;flag, sizeof(int)) &lt; 0) {
+    if (setsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, &amp;flag, sizeof(flag)) &lt; 0) {
         perror("setsockopt TCP_NODELAY");
         return 1;
     }
 
-    printf("TCP_NODELAY enabled\n");
+    int got = 0;
+    socklen_t len = sizeof(got);
+    if (getsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, &amp;got, &amp;len) &lt; 0) {
+        perror("getsockopt TCP_NODELAY");
+        return 1;
+    }
+    printf("TCP_NODELAY is now %d\n", got);
 
     close(sockfd);
     return 0;
 }
 </code></pre>
 
-<h2>Verify the Setting with netstat or ss</h2>
-
 <p class="site-block-paragraph">
-After setting TCP_NODELAY, you can verify it is in effect by checking kernel TCP statistics or by using tcpdump to watch for the batching behavior disappearing. On Linux, use ss to inspect socket options:
+Compiled with gcc -Wall -Wextra -Werror, it prints "TCP_NODELAY is now 1". The version first published here did not compile: IPPROTO_TCP is defined in &lt;netinet/in.h&gt;, and close() needs &lt;unistd.h&gt;.
 </p>
 
-<pre><code class="language-bash">ss -tan | grep LISTEN
+<h2>Verify the Setting</h2>
+
+<p class="site-block-paragraph">
+ss does not show TCP_NODELAY. Two things do: getsockopt, as the C program above does, and strace, which shows every setsockopt call. Here it is on the Go program first published in this article, whose first test never called SetNoDelay:
+</p>
+
+<pre><code class="language-bash">$ strace -f -e trace=setsockopt ./nagle_orig 2&gt;&amp;1 &gt;/dev/null | grep NODELAY
+[pid  3532] setsockopt(8, SOL_TCP, TCP_NODELAY, [1], 4) = 0
+[pid  3529] setsockopt(7, SOL_TCP, TCP_NODELAY, [1], 4 &lt;unfinished ...&gt;
+[pid  3533] setsockopt(8, SOL_TCP, TCP_NODELAY, [1], 4) = 0
+[pid  3529] setsockopt(7, SOL_TCP, TCP_NODELAY, [1], 4 &lt;unfinished ...&gt;
 </code></pre>
 
 <p class="site-block-paragraph">
-This does not directly show TCP_NODELAY, but you can trace packets with tcpdump:
-</p>
-
-<pre><code class="language-bash">tcpdump -i lo -n 'tcp port 9001'
-</code></pre>
-
-<p class="site-block-paragraph">
-With Nagle enabled, you will see fewer packets (batched data). With TCP_NODELAY, every write produces a packet immediately.
+Go set TCP_NODELAY to 1 by itself on the connections the program opened. To see the effect on the wire, use tcpdump as above: with Nagle on, a small write waits for the ACK of the one before it; with TCP_NODELAY it leaves at once.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <ul>
-<li><strong>Setting TCP_NODELAY on the listening socket only:</strong> The option must be set on the accepted connection, not the listener. After accept() returns, call SetNoDelay(true) on that specific conn.</li>
-<li><strong>Assuming TCP_NODELAY fixes all latency:</strong> Nagle is one source of delay. Delayed ACKs can still occur even with TCP_NODELAY disabled. To fix delayed ACKs, see if your stack supports TCP_QUICKACK (Linux only, not portable).</li>
+<li><strong>Assuming the listener's setting is lost:</strong> on Linux, an accepted socket inherits TCP_NODELAY from the listening socket; our test read 1 with getsockopt on both. Setting it on each accepted connection still does no harm, and does not depend on that.</li>
+<li><strong>Assuming TCP_NODELAY fixes all latency:</strong> Nagle is one source of delay. Delayed ACKs still happen with TCP_NODELAY set; they just stop blocking your own sends. Linux has TCP_QUICKACK, but it is not permanent: the kernel may switch back to delayed ACKs (tcp(7)).</li>
 <li><strong>Enabling TCP_NODELAY for bulk transfers:</strong> If you are moving large files or streaming video, disabling Nagle does not help and slightly increases CPU and network overhead. Profile first.</li>
 <li><strong>Forgetting to check return values:</strong> setsockopt() and SetNoDelay() can fail on some sockets (e.g., UDP). Always check the error.</li>
-<li><strong>Thinking TCP_NODELAY disables all buffering:</strong> It disables Nagle buffering, not socket send buffers. You may still need to flush or use MSG_NODELAY at the sendmsg() level in some cases.</li>
+<li><strong>Thinking TCP_NODELAY disables all buffering:</strong> It disables Nagle buffering, not socket send buffers. To batch on purpose with Nagle off, Linux has TCP_CORK (tcp(7)).</li>
 </ul>
 
 <h2>FAQ</h2>
 
 <h3>Does TCP_NODELAY hurt throughput on bulk transfers?</h3>
 <p class="site-block-paragraph">
-Slightly, but usually not measurably on modern networks. You save the Nagle wait (which is 0 if packets are large enough to not trigger Nagle anyway) and lose a tiny bit to more packet headers. For throughput, what matters is the send buffer size and the congestion window, not Nagle. If you are worried, benchmark your specific workload. Most bulk transfer libraries (rsync, HTTP servers) see no regression with TCP_NODELAY enabled.</p>
+Usually little, because large writes fill whole segments, which Nagle does not hold back anyway. We did not measure bulk transfers here. You save the Nagle wait (which is 0 if packets are large enough to not trigger Nagle anyway) and lose a tiny bit to more packet headers. For throughput, what matters is the send buffer size and the congestion window, not Nagle. If you are worried, benchmark your specific workload.</p>
 
 <h3>Does TCP_NODELAY affect CPU usage?</h3>
 <p class="site-block-paragraph">
-Minimally. The kernel does a little more work to process more packets, but modern NICs and drivers handle this efficiently. The CPU cost is dwarfed by the latency win in interactive workloads.</p>
+It can mean more, smaller packets, so a little more work per byte sent. We did not measure it; for small request-response traffic the 40 ms saved per round trip is the bigger number.</p>
 
 <h3>Can I enable TCP_NODELAY mid-connection?</h3>
 <p class="site-block-paragraph">
-Yes. You can call setsockopt() at any point while the connection is open. It takes effect on the next write. Previously buffered data due to Nagle will still be released normally.</p>
+Yes, at any time. On Linux, setting it also flushes any output that is being held back (tcp(7)).</p>
 
 <h3>Does TCP_NODELAY affect encrypted connections (TLS)?</h3>
 <p class="site-block-paragraph">
@@ -461,11 +434,14 @@ Yes. Set TCP_NODELAY on the underlying socket before or after the TLS handshake.
 
 <h3>What if my client and server have mismatched TCP_NODELAY settings?</h3>
 <p class="site-block-paragraph">
-It does not matter. TCP_NODELAY only affects the sender side. If the server has it disabled and the client has it enabled, the server may still batch its replies, but the client will send immediately. Best practice: enable it on both for consistent low latency.</p>
+Each side decides for its own sends: TCP_NODELAY only affects the sender side. If the server has it disabled and the client has it enabled, the server may still batch its replies, but the client will send immediately. Best practice: enable it on both for consistent low latency.</p>
 
 <h3>Is there a portable way to disable Nagle on all platforms?</h3>
 <p class="site-block-paragraph">
-Yes. IPPROTO_TCP and TCP_NODELAY are defined in netinet/tcp.h (Unix/Linux) and winsock2.h (Windows). The setsockopt interface is the same. Go and Python abstract this for you, so use SetNoDelay() in Go and setsockopt() in Python as shown.</p>
+On Linux and other POSIX systems, IPPROTO_TCP comes from netinet/in.h and TCP_NODELAY from netinet/tcp.h, and setsockopt takes the same arguments. More on sockets in our <a href="/category/not-only-http/">sockets and file transfer articles</a>. Go and Python abstract this for you, so use SetNoDelay() in Go and setsockopt() in Python as shown.</p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">The measurements and the packet trace above come from our own runs on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, Python 3.12); the commands are shown with each result. The behavior they show is documented here:</p>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc896">RFC 896: Congestion Control in IP/TCP Internetworks</a>: January 1984, the 41-byte packet</li><li><a href="https://www.rfc-editor.org/rfc/rfc1122#section-4.2.3.2">RFC 1122, section 4.2.3.2: When to Send an ACK Segment</a>: a delayed ACK MUST come within 0.5 seconds</li><li><a href="https://github.com/torvalds/linux/blob/master/include/net/tcp.h">Linux source: include/net/tcp.h</a>: TCP_DELACK_MIN (40 ms) and TCP_DELACK_MAX (200 ms)</li><li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7), Linux manual page</a>: TCP_NODELAY flushes pending output; TCP_QUICKACK and TCP_CORK</li><li><a href="https://pkg.go.dev/net#TCPConn.SetNoDelay">Go net: TCPConn.SetNoDelay</a>: "The default is true (no delay)"</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/tcp-udp-socket.html">Tcp udp socket</a></li><li><a href="/nonJava/go-lang.html">Go lang</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>
