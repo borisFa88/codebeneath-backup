@@ -1,0 +1,40 @@
+# Code Beneath
+
+> Low-level programming for Java, Go and C++ developers: HTTP, sockets, Linux system calls and what runs beneath the frameworks. Written by Boris Fain, a software engineer since 1998.
+
+The measured articles carry code we compiled and ran on Linux, with the output, the numbers and the machine they came from, and links to the documentation behind each claim.
+
+## Measured articles
+- [Unix Domain Sockets vs TCP Loopback: Faster Local IPC](https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html): Unix domain socket vs TCP localhost for local IPC: architecture, performance differences, and when each wins. Complete runnable benchmarks in Go.
+- [HTTP Keep-Alive and Connection Pooling, Measured](https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html): HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks.
+- [Go Defer Order and Stack Unwinding: Execution Gotchas Explained](https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html): Understand golang defer execution order multiple defer statements: LIFO stack unwinding, panic handling, and resource cleanup patterns with runnable code examples.
+- [Linux Processes and System Calls, Traced With strace](https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html): Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do.
+
+## Author
+- [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.
+
+## Articles by Boris Fain
+- [How to Read an Unknown HTTP Request Body Type](https://codebeneath.com/handlingHttpRequest/how-to-read-dynamic-http-type.html): Learn how to handle HTTP request bodies when the client content type is not known in advance, with practical Java techniques.
+- [Token-Based Authentication in Web Applications](https://codebeneath.com/handlingHttpRequest/token-based-security-in-web-applications.html): Understand token-based web security, authentication flows, token validation and the practical risks developers should avoid.
+- [Python vs Java and C++: A Developer Opinion](https://codebeneath.com/nonJava/python-is-not-real-programming-language.html): A developer opinion on Python compared with Java and C++, focusing on typing, structure and the role of scripting in application development.
+- [RAII in Go: Resource Cleanup With defer](https://codebeneath.com/nonJava/go-lang.html): Compare RAII-style resource management with Go defer and learn practical patterns for reliable cleanup.
+- [Native C and C++ for Modern Developers](https://codebeneath.com/nonJava/native-language.html): Learn why understanding native C and C++ still matters for memory, performance, runtimes and modern application development.
+- [TCP vs UDP in Go: runnable echo server examples](https://codebeneath.com/notOnlyHttp/tcp-udp-socket.html): Build and test TCP and UDP echo servers in Go. Learn message framing, deadlines, datagram limits, and when each transport fits your application.
+- [WebSocket vs HTTP: browser messages and persistent connections](https://codebeneath.com/notOnlyHttp/web-socket.html): Understand WebSocket versus HTTP, application state, browser message events, and when polling or server-sent events are a simpler choice.
+- [FTP File Transfers With Kotlin and Python](https://codebeneath.com/notOnlyHttp/ftp-file-transfer-protocol.html): Follow FTP server and client examples, from connecting and listing files to using Apache Commons Net in Kotlin and ftplib in Python.
+- [Linux Password Security and Account Protection](https://codebeneath.com/programmerStories/linux-how-to-manage-the-password-safety.html): Practical Linux password security guidance covering account protection, safer authentication and common administrative risks.
+- [Go vs Java: Where Each Language Fits](https://codebeneath.com/programmerStories/go-land-never-replace-java.html): Compare Go and Java for enterprise systems, small services, performance, concurrency and long-term application design.
+- [Funny Stories From a Programming Career](https://codebeneath.com/programmerStories/funny-stories-in-my-programming-carrier.html): Short, funny stories and lessons collected during a long career in software development.
+- [Consistent Coding Style: The No Mixed Principle](https://codebeneath.com/programmerStories/dont-speak-british-in-la.html): A programming opinion on consistent naming, file encodings and coding conventions, illustrated with Java file input and output examples.
+- [Recommended Development and Server Tools](https://codebeneath.com/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html): A practical collection of development, server, hosting and administration tools recommended from hands-on experience.
+- [How to Handle Multiple Content Types in Spring Boot](https://codebeneath.com/springAlternatives/spring-cant-work-with-another-clients.html): Handle JSON, binary and multipart requests in Spring Boot with content-specific controllers, curl examples and safe client IP handling behind Cloudflare.
+- [Spring Framework vs Spring Boot: understand the layers](https://codebeneath.com/springAlternatives/spring-is-not-the-holly-framework.html): Learn what Spring Framework and Spring Boot each provide, inspect auto-configuration, and evaluate application performance without guesswork.
+- [Life With AI: A Short Programming Note](https://codebeneath.com/newEra/lifewithAI.html): A short note from Code Beneath on AI and writing code. Explore related programming articles covering Java, Go, C++ and application frameworks.
+
+## Topics
+- [HTTP Requests and Authentication](https://codebeneath.com/category/http/): Handling HTTP request bodies, token based security, and the protocol versions beneath the web: HTTP/2, HTTP/3 and QUIC.
+- [Programming Languages](https://codebeneath.com/category/languages/): Go, C, C++, Java and Python from the inside: memory, resource cleanup, and honest language comparisons.
+- [Not Only HTTP](https://codebeneath.com/category/not-only-http/): Explore network communication through TCP and UDP sockets, FTP, and WebSocket.
+- [Security and Linux](https://codebeneath.com/category/security/): Practical security beneath the frameworks: Linux account protection, authentication, and how the pieces actually work.
+- [Spring Alternatives](https://codebeneath.com/category/spring-alternatives/): Explore Spring request handling and the choices behind using a framework.
+- [Development Tools](https://codebeneath.com/category/tools/): The development and server tools worth using, and how to get real work done with them.
