@@ -9,6 +9,7 @@ CLI for the Code Beneath article engine. LOCAL only, nothing deploys.
 import argparse, io, sys, json, datetime
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 import engine as E
+import quality as Q
 
 # Autonomous queue: keep it full forever with zero human input.
 MIN_QUEUED = 8        # when queued drops below this, brainstorm more
@@ -32,32 +33,42 @@ def process_one(topic, plan):
     slug = topic["slug"]
     total = 0.0
     print(f'\n=== {topic["title"]}  ({slug}) ===')
-    inner, meta, u = E.generate(topic, plan); total += E.cost(u)
+    links, related = E.link_targets(topic, plan)       # category page + related articles (links both ways, 2026-11-30)
+    inner, meta, u = E.generate(topic, plan, links); total += E.cost(u)
     topic["meta_description"] = E.strip_dashes(meta).strip()[:180]
-    if not (140 <= len(topic["meta_description"]) <= 165):        # SEO length guard: fix once
+    if not (140 <= len(topic["meta_description"]) <= 165) or Q.prose_claims(topic["meta_description"]):   # fix once
         m2, u = E.regen_meta(topic, inner); total += E.cost(u)
         m2 = E.strip_dashes(m2).strip()
-        if 130 <= len(m2) <= 170:
+        if 130 <= len(m2) <= 170 and not Q.prose_claims(m2):
             topic["meta_description"] = m2[:165]
-        print(f'   meta length fixed -> {len(topic["meta_description"])} chars')
+        print(f'   meta fixed -> {len(topic["meta_description"])} chars')
     inner = E.strip_dashes(inner)                      # deterministic dash guard
+    inner, gate, notes = E.gate(topic, inner, links)   # deterministic: links fixed, invented results found
     verdict, u = E.qa(topic, inner); total += E.cost(u)
     print(f'   QA: {verdict.get("verdict")} | issues: {verdict.get("issues")}')
-    if verdict.get("verdict") != "PASS" or E.has_dash(inner):
+    print(f'   gate: {gate or "clean"}' + (f' | {notes}' if notes else ''))
+    if verdict.get("verdict") != "PASS" or E.has_dash(inner) or gate:
         print('   -> repairing once...')
-        inner, u = E.repair(topic, inner, verdict.get("issues", []) + (["remove em/en dashes"] if E.has_dash(inner) else []))
+        issues = verdict.get("issues", []) + gate + (["remove em/en dashes"] if E.has_dash(inner) else [])
+        inner, u = E.repair(topic, inner, issues, links)
         total += E.cost(u)
         inner = E.strip_dashes(inner)
+        inner, gate, notes2 = E.gate(topic, inner, links); notes += notes2
         verdict, u = E.qa(topic, inner); total += E.cost(u)
         print(f'   QA(2): {verdict.get("verdict")} | issues: {verdict.get("issues")}')
-    passed = verdict.get("verdict") == "PASS" and not E.has_dash(inner)
+        print(f'   gate(2): {gate or "clean"}' + (f' | {notes2}' if notes2 else ''))
+    passed = verdict.get("verdict") == "PASS" and not E.has_dash(inner) and not gate
+    if gate:   # the Telegram alert lists verdict.issues: make the gate's reasons part of them
+        verdict = {**verdict, "issues": list(verdict.get("issues") or []) + gate}
     rec = {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "slug": slug,
-           "passed": passed, "cost_usd": round(total, 4), "verdict": verdict}
+           "passed": passed, "cost_usd": round(total, 4), "verdict": verdict, "gate": gate, "link_notes": notes}
     if passed and not ARGS.dry:
-        out = E.publish(topic, inner, plan)
+        out, back = E.publish(topic, inner, plan, related)
         topic["status"] = "published"
         rec["file"] = str(out)
+        rec["backlinks"] = back
         print(f'   PUBLISHED -> {out}  (cost ${total:.4f})')
+        print(f'   linked back from: {back or "none"}')
         # distribution layer: cross-post to dev.to with canonical back to us (best-effort)
         try:
             import distribute as D

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Code Beneath SEO article engine.
-Generate -> AI self-QA gate -> deterministic no-em-dash filter -> publish (local).
+Generate -> deterministic gate (quality.py: links, no invented results) + AI self-QA -> one repair -> no-em-dash filter
+-> publish (local) + links back from related articles.
 Cheap by design: Claude Haiku 4.5 + prompt caching. ~3-5 cents per article.
 
 Everything is LOCAL. Nothing here deploys to the server.
@@ -9,6 +10,7 @@ Run:  python run.py --count 2
 """
 import os, re, io, sys, json, datetime, pathlib
 from anthropic import Anthropic
+import quality as Q   # deterministic link and no-invented-results rules (2026-11-30)
 
 # Site root: the web root. Local dev = parent of _automation; server = /var/www/html via CB_SITE_ROOT.
 ROOT = pathlib.Path(os.environ.get("CB_SITE_ROOT") or str(pathlib.Path(__file__).resolve().parent.parent))
@@ -129,7 +131,10 @@ def _title_for(url, plan):
     for t in plan["topics"]:
         if _url_for(t) == DOMAIN + url or _rel_url(t) == url:
             return t["title"]
-    # fall back to a readable slug
+    # the page's own heading (Boris's pages are not in the plan), then a readable slug
+    t = Q.page_title(ROOT, url)
+    if t:
+        return _esc(t)
     base = url.rstrip("/").split("/")[-1].replace(".html", "").replace("-", " ")
     return base[:1].upper() + base[1:]
 
@@ -180,8 +185,8 @@ Hard rules, all mandatory:
 2. Every code block must be COMPLETE and RUNNABLE, not a fragment. Wrap code as <pre><code class="language-xxx"> with the correct language (go, java, cpp, c, python, kotlin, bash, sql). Escape < and & inside code as &lt; and &amp;.
 3. Length 1200+ words of real technical substance.
 4. Structure: an opening paragraph that states the problem and naturally contains the target keyword, then several <h2> sections, at least one runnable code example, a comparison <table> where it helps, a short 'Common mistakes' section, and a compact FAQ as <h2>FAQ</h2> followed by <h3> questions with <p> answers.
-5. Be MORE complete than the top-ranking competitor: cover what they cover plus at least one thing they miss (an edge case, a measurement, a gotcha).
-6. Accuracy over fluff. If you are not certain a code sample compiles and runs, do not include it. No invented benchmarks, no fake numbers.
+5. Be MORE complete than the top-ranking competitor: cover what they cover plus at least one thing they miss (an edge case, a gotcha, or a way for the reader to verify it on their own machine).
+6. You cannot run code, so you have no results and no measurements. NEVER show program output, logs, benchmark results, strace or tcpdump traces, or any command output as if it came from a run: no "Expected output", "Sample output", "You should see:" blocks. NEVER state measured numbers: no timings (ns, µs, ms), no "N times faster", no percentage gains, no requests per second, nothing "on my machine" or "in our tests". Instead give the exact command to run and describe in words what to look for and why. Numbers are allowed only as documented facts (a default value, a limit from a spec, RFC or man page, a kernel constant), stated as such. If you are not certain a code sample compiles and runs as written, leave it out.
 7. Paragraphs as <p class="site-block-paragraph">. Do not include a conclusion that just repeats the intro.
 
 Output the meta description first, then the inner HTML, using exactly these markers and nothing else:
@@ -198,16 +203,23 @@ def _extract(text, start="<<<ARTICLE>>>", end="<<<END>>>"):
         return text.strip()
     return text[i + len(start):j].strip()
 
-def generate(topic, plan):
-    sib = ", ".join(f'{t["title"]} ({_rel_url(t)})'
-                    for t in plan["topics"] if t["id"] != topic["id"])[:1500]
-    existing = ", ".join(topic.get("internal_links", []))
+def links_block(links):
+    """The writer's link instructions: the category page (first) and the related articles it may link to."""
+    rows = "\n".join(f"- {u} : {t}" for u, t in links)
+    return (f"Internal links (mandatory): in the body text, link with <a href> to between {Q.LINKS_MIN} and {Q.LINKS_MAX} of these pages, "
+            f"each address once. One of them must be the category page {links[0][0]}. Put each link inside a sentence about the same "
+            f"subject and use the page's subject as the link text (never 'click here', 'this article' or a bare URL). "
+            f"Do not link to any other page on codebeneath.com.\n{rows}")
+
+
+def generate(topic, plan, links):
     user = f"""Write the article body.
 Title: {topic['title']}
 Target keyword (must appear in the first paragraph): {topic['target_keyword']}
 Search intent: {topic.get('intent','')}
 How to beat competitors: {topic.get('beat_strategy','')}
-Link naturally, using <a href>, to 2 or 3 of these existing pages where relevant: {existing}
+(If that strategy asks for benchmarks or measurements, give the benchmark code and the command to run it, never results: rule 6.)
+{links_block(links)}
 Keep it specific and code-first."""
     resp = client.messages.create(
         model=MODEL, max_tokens=8000,
@@ -225,6 +237,7 @@ QA_SYSTEM = """You are a strict SEO and technical editor for Code Beneath. You r
 - SEO: target keyword present in the first paragraph and at least one H2, clear H2 structure, at least one runnable code block, a table or FAQ present
 - style: matches an opinionated working-engineer voice, no filler
 - ABSOLUTE: no em dash and no en dash anywhere
+- ABSOLUTE: the writer never runs code. FAIL the article if it shows program output, logs, traces or benchmark results as if they came from a run, or states measured timings, speedup ratios, percentage gains or throughput figures. Commands to run and a description in words of what to look for are fine.
 Return ONLY compact JSON between the markers:
 <<<QA>>>
 {"verdict":"PASS"|"FAIL","issues":["..."],"has_dash":true|false,"word_estimate":N}
@@ -249,16 +262,17 @@ def regen_meta(topic, inner_html):
     user = (f"Write ONE meta description for this article. Plain text only, output nothing else.\n"
             f"Title: {topic['title']}\n"
             f"Target keyword (must be included): {topic['target_keyword']}\n"
-            f"Mandatory length: between 145 and 158 characters. No em dash, no en dash. Specific and compelling.\n\n"
+            f"Mandatory length: between 145 and 158 characters. No em dash, no en dash. Specific and compelling.\n"
+            f"No measured numbers: no timings, no 'N times faster', no percentages, no requests per second.\n\n"
             f"Article opening:\n{inner_html[:700]}")
     resp = client.messages.create(model=MODEL, max_tokens=200,
                                   messages=[{"role": "user", "content": user}])
     txt = "".join(b.text for b in resp.content if b.type == "text").strip().strip('"').strip()
     return strip_dashes(txt), resp.usage
 
-def repair(topic, inner_html, issues):
+def repair(topic, inner_html, issues, links):
     user = (f"Revise this article body to fix these issues, keep everything else. "
-            f"Issues: {json.dumps(issues, ensure_ascii=False)}\n\nBody:\n{inner_html}")
+            f"Issues: {json.dumps(issues, ensure_ascii=False)}\n\n{links_block(links)}\n\nBody:\n{inner_html}")
     resp = client.messages.create(
         model=MODEL, max_tokens=8000,
         system=[{"type": "text", "text": GEN_SYSTEM, "cache_control": {"type": "ephemeral"}}],
@@ -401,8 +415,36 @@ def cost(u):
     cw = getattr(u, "cache_creation_input_tokens", 0) or 0
     return (cin/1e6*1.0) + (cout/1e6*5.0) + (cr/1e6*0.10) + (cw/1e6*1.25)
 
+# ---------------------------------------------------------------- links both ways + the gate (2026-11-30)
+def link_targets(topic, plan):
+    """(links the article may use in its text, category page first; related articles best first, for links back)."""
+    cluster = plan["clusters"].get(topic["cluster"], {})
+    hub = cluster.get("hub", "/articles.html")
+    own = _rel_url_static(topic, plan)
+    arts = Q.site_articles(ROOT, [c["folder"] for c in plan["clusters"].values() if c.get("folder")])
+    titles = dict(arts)
+    text = " ".join([topic.get("title", ""), topic.get("target_keyword", ""), topic.get("slug", "").replace("-", " ")])
+    related = Q.rank_related(text, cluster.get("folder", ""), arts, exclude={own})
+    links = [(hub, Q.page_title(ROOT, hub) or cluster.get("label", "Articles"))]
+    for u in topic.get("internal_links", []):          # the topic's own picks, when they are articles that exist
+        if u in titles and u != own and u not in dict(links):
+            links.append((u, titles[u]))
+    for u, t in related:
+        if len(links) >= 10:
+            break
+        if u not in dict(links):
+            links.append((u, t))
+    return links, related
+
+def gate(topic, inner_html, links):
+    """Deterministic checks on every draft: fix the links, then list what must still change (empty = pass)."""
+    inner_html, notes = Q.fix_links(inner_html, {u for u, _ in links}, _rel_url(topic), keep_first=links[0][0])
+    issues = Q.link_issues(inner_html, links[0][0]) + Q.invented_output_issues(inner_html)
+    return inner_html, issues, notes
+
 # ---------------------------------------------------------------- publish (local)
-def publish(topic, inner_html, plan):
+def publish(topic, inner_html, plan, related=()):
+    """Write the page, list it everywhere, and link it from the most related articles. Returns (file, pages linked back)."""
     folder = ROOT / _folder(topic)
     folder.mkdir(parents=True, exist_ok=True)
     page = compose(topic, inner_html, plan)
@@ -411,7 +453,8 @@ def publish(topic, inner_html, plan):
     _add_to_sitemap(_url_for(topic))
     add_to_articles_index(topic, plan)   # list on /articles.html (never orphan it)
     add_to_hub(topic, plan)              # list on the cluster hub
-    return out
+    back = Q.add_backlinks(ROOT, _rel_url(topic), topic["title"], related)   # "Continue reading" on related articles
+    return out, back
 
 def _add_to_sitemap(url):
     sm = ROOT / "sitemap.xml"
