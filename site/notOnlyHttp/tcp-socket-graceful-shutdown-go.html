@@ -334,7 +334,7 @@ Check the context immediately after returning from a blocking I/O call. A read m
 </p>
 
 <p class="site-block-paragraph">
-Use sync.WaitGroup carefully. Add to the group before starting a goroutine, not after. Use defer Done() so the count decreases even if a goroutine panics. Forget to Add or Done and you will have goroutine leaks or a panic in Wait.
+Use sync.WaitGroup carefully. Add to the group before starting a goroutine, not after. Use defer Done() so the count decreases even if a goroutine panics. Deferred calls run while a panic unwinds the stack; <a href="/nonJava/go-defer-order-stack-unwinding.html">Go defer order and stack unwinding</a> shows in which order. Forget to Add or Done and you will have goroutine leaks or a panic in Wait.
 </p>
 
 <p class="site-block-paragraph">
@@ -394,7 +394,7 @@ Mistake 4: Too short a shutdown timeout. If you set timeout to 1 millisecond, a 
 </table>
 
 <p class="site-block-paragraph">
-For raw TCP services, you implement the pattern yourself. For HTTP, use the standard library's Server.Shutdown() method, which does all this under the hood.
+For raw TCP services, you implement the pattern yourself. For HTTP, use the standard library's Server.Shutdown() method, which does all this under the hood. It also closes idle keep-alive connections right away, since nothing is in flight on them (see <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a>).
 </p>
 
 <h2>Testing Graceful Shutdown</h2>

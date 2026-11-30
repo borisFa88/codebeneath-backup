@@ -420,7 +420,7 @@ openat(AT_FDCWD, "test.txt", O_RDONLY)  = 12
 </code></pre>
 
 <p class="site-block-paragraph">
-Ten openat calls return fds 3 through 12, and none of them is ever closed. The fds are leaked. A production program that does this will eventually hit the fd limit (often 1024 per process; check yours with ulimit -n) and start failing with "too many open files".
+Ten openat calls return fds 3 through 12, and none of them is ever closed. The fds are leaked. A production program that does this will eventually hit the fd limit (often 1024 per process; check yours with ulimit -n) and start failing with "too many open files". <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits and socket leaks</a> covers the soft and hard limits and how to watch the count in /proc.
 </p>
 
 <h2>Digging Deeper: System Call Arguments and Return Codes</h2>
@@ -573,7 +573,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 <p>Yes. Use strace -p PID where PID is the process id. The process pauses while strace attaches, then resumes. Use -f if the process has children you want to trace too. This is invaluable for debugging hung or slow production processes.</p>
 
 <h3>Why does strace show errno instead of a regular error?</h3>
-<p>At the syscall level, a failure comes back as a negative error number; the C library turns it into a return value of -1 and stores the number in errno. strace decodes errno for you. For example, EACCES means permission denied (errno 13). ENOENT means file not found (errno 2). The man page errno lists all codes.</p>
+<p>At the syscall level, a failure comes back as a negative error number; the C library turns it into a return value of -1 and stores the number in errno. strace decodes errno for you. For example, EACCES means permission denied (errno 13). ENOENT means file not found (errno 2). The man page errno lists all codes. <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to debug Permission denied and EADDRINUSE</a> walks through two of these failures step by step.</p>
 
 <h3>How do I see the contents of buffers passed to syscalls?</h3>
 <p>Use -s SIZE to increase the buffer print size (default 32 bytes). For example, strace -s 256 shows up to 256 bytes of data in write and read calls. Non-printable bytes show as \x hex codes.</p>
@@ -590,7 +590,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 </p>
 
 <p class="site-block-paragraph">
-strace is a superpower for systems programmers. It shows you the truth about what your code does at the kernel boundary. Once you learn to read the output, debugging syscall issues becomes mechanical. You see every open, read, write, and fork. You spot fd leaks immediately. You find redundant syscalls that can be removed. And when something breaks at the systems level, strace is often the first tool you should reach for.
+strace is a superpower for systems programmers. It shows you the truth about what your code does at the kernel boundary. Once you learn to read the output, debugging syscall issues becomes mechanical. You see every open, read, write, and fork. You spot fd leaks immediately. You find redundant syscalls that can be removed. And when something breaks at the systems level, strace is often the first tool you should reach for. More on Linux internals and security is in our <a href="/category/security/">Security and Linux articles</a>.
 </p>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux how to manage the password safety</a></li><li><a href="/nonJava/native-language.html">Native language</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>

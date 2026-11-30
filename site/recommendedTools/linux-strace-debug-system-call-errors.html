@@ -292,7 +292,7 @@ openat(AT_FDCWD, "/etc/hostname", O_RDONLY|O_CLOEXEC) = 5
 <pre><code class="language-bash">strace -f bash -c 'for i in {1..3}; do (sleep 0.1) &amp; done'
 </code></pre>
 
-<p class="site-block-paragraph">Without -f, you only see the parent bash process. With -f, you see fork, execve, and exit for each child.</p>
+<p class="site-block-paragraph">Without -f, you only see the parent bash process. With -f, you see fork, execve, and exit for each child. On current glibc, fork() itself shows up as clone (or clone3), so look for those names; <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a> shows it in a full trace.</p>
 
 <p class="site-block-paragraph">To see timing information, use -r (relative time) or -t (absolute time):</p>
 

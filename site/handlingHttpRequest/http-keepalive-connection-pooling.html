@@ -70,7 +70,7 @@ HTTP/1.1 made keep-alive the default: a connection stays open unless the client 
 </p>
 
 <p class="site-block-paragraph">
-At the socket level, nothing special happens. The kernel buffers the data, TCP stays established, and the client can send a new HTTP request immediately. The server reads the new request from the same socket, processes it, and sends a response. From a system calls perspective, keep-alive eliminates the socket(), connect(), and close() calls, and for HTTPS it also skips the TLS handshake.
+At the socket level, nothing special happens. The kernel buffers the data, TCP stays established, and the client can send a new HTTP request immediately. The server reads the new request from the same socket, processes it, and sends a response. From a system calls perspective, keep-alive eliminates the socket(), connect(), and close() calls, and for HTTPS it also skips the TLS handshake. If both programs run on one machine, a Unix domain socket skips the TCP stack as well; <a href="/notOnlyHttp/unix-domain-sockets-vs-tcp.html">Unix domain sockets vs TCP loopback</a> measures that difference.
 </p>
 
 <h2>Measuring the Real Difference</h2>
@@ -201,7 +201,7 @@ The ratio dropped to 2.1x, and the reason is simple arithmetic. Without keep-ali
 </p>
 
 <p class="site-block-paragraph">
-The runs without keep-alive also leave something behind: closed connections. After the three plain runs, ss -tan state time-wait counted more than 14,000 sockets in TIME_WAIT on the machine. On Linux each one holds its local port for 60 seconds, so a busy client that never reuses connections can run out of ephemeral ports and start failing with "cannot assign requested address".
+The runs without keep-alive also leave something behind: closed connections. After the three plain runs, ss -tan state time-wait counted more than 14,000 sockets in TIME_WAIT on the machine. On Linux each one holds its local port for 60 seconds, so a busy client that never reuses connections can run out of ephemeral ports and start failing with "cannot assign requested address". The side that closes a connection first is the one left holding TIME_WAIT, so the order of the close matters too: see <a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">TCP socket graceful shutdown in Go</a>.
 </p>
 
 <h2>Connection Pooling Details</h2>
@@ -261,7 +261,7 @@ Keep-alive is usually right. But there are exceptions:
 <h2>HTTP/2 and Beyond</h2>
 
 <p class="site-block-paragraph">
-HTTP/2 multiplexes multiple requests over a single connection by default. No connection pooling needed; you get stream-level concurrency on one connection. This is one reason HTTP/2 is faster for many workloads. However, if the connection is interrupted or the server closes it, you still pay for a fresh handshake.
+HTTP/2 multiplexes multiple requests over a single connection by default. No connection pooling needed; you get stream-level concurrency on one connection. This is one reason HTTP/2 is faster for many workloads. However, if the connection is interrupted or the server closes it, you still pay for a fresh handshake. What travels over these connections, from chunked bodies to 100 Continue, is covered in our <a href="/category/http/">HTTP articles</a>.
 </p>
 
 <p class="site-block-paragraph">

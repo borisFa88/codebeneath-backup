@@ -345,7 +345,7 @@ func main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-The fix is simple: never let an object escape the scope where you pool it. Use it, extract any data you need, then return it. If you need to pass data to another goroutine, copy the data or marshal it, do not pass the pooled object itself.
+The fix is simple: never let an object escape the scope where you pool it. Use it, extract any data you need, then return it. If the object stays inside one function, a defer pool.Put(obj) right after Get returns it on every path, including a panic; <a href="/nonJava/go-defer-order-stack-unwinding.html">Go defer order and stack unwinding</a> covers when deferred calls run. If you need to pass data to another goroutine, copy the data or marshal it, do not pass the pooled object itself.
 </p>
 
 <h2>When NOT to Use sync.Pool</h2>

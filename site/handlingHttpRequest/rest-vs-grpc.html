@@ -479,7 +479,7 @@ Fifth, single-page microservices. If you have one service that rarely talks to a
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC. In reality, your production server has keep-alive enabled. Always test realistically.
+One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC. In reality, your production server has keep-alive enabled. Always test realistically. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows how big the keep-alive gap is on its own.
 </p>
 
 <p class="site-block-paragraph">

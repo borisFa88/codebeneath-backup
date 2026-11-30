@@ -99,7 +99,7 @@ Run this script and you will see two new network interfaces. They are not connec
 <h2>Network Namespaces: Isolating the Container</h2>
 
 <p class="site-block-paragraph">
-A container's network isolation comes from a network namespace. The kernel separates each namespace so a process in a namespace sees only its own network interfaces. Create a namespace, move veth-container into it, and now the container process sees only veth-container, not the host's real interfaces.
+A container's network isolation comes from a network namespace. The kernel separates each namespace so a process in a namespace sees only its own network interfaces. Create a namespace, move veth-container into it, and now the container process sees only veth-container, not the host's real interfaces. The isolation covers the network only: a Unix domain socket is a file, so two containers can still talk through one on a shared volume (<a href="/notOnlyHttp/unix-domain-sockets-vs-tcp.html">Unix domain sockets vs TCP loopback</a> compares the two).
 </p>
 
 <pre><code class="language-bash">#!/bin/bash

@@ -117,7 +117,7 @@ ls -la /proc/12345/fd/
 </code></pre>
 
 <p class="site-block-paragraph">
-The /proc filesystem is the most reliable tool here. Each process gets a /proc/[PID]/fd directory with a symlink for every open descriptor. Counting the symlinks tells you exactly how many FDs the process holds right now. This works without installing lsof and is not affected by permission issues that sometimes hide lsof output.
+The /proc filesystem is the most reliable tool here. Each process gets a /proc/[PID]/fd directory with a symlink for every open descriptor. Counting the symlinks tells you exactly how many FDs the process holds right now. This works without installing lsof and is not affected by permission issues that sometimes hide lsof output. strace shows the same leak from the inside: each openat or socket call returns a new number and no close follows (see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a>).
 </p>
 
 <h2>A Runnable Socket Leak Example</h2>
@@ -562,7 +562,7 @@ You can attempt to close old sockets or files, but by the time you hit EMFILE, y
 <h3>Should I use a connection pool to avoid opening too many sockets?</h3>
 
 <p class="site-block-paragraph">
-Yes. A connection pool reuses sockets, so you open, say, 50 to 200 persistent connections and keep them alive. This is much more efficient than opening a new socket for every request. See database driver documentation (pgx, mysql, redis) for pool tuning. A well-tuned pool with proper timeouts and health checks will almost never leak.
+Yes. A connection pool reuses sockets, so you open, say, 50 to 200 persistent connections and keep them alive. This is much more efficient than opening a new socket for every request. See database driver documentation (pgx, mysql, redis) for pool tuning. A well-tuned pool with proper timeouts and health checks will almost never leak. For HTTP clients the pool is keep-alive; <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows the TIME_WAIT sockets a client piles up without it.
 </p>
 
 <h3>How does Docker or Kubernetes affect file descriptor limits?</h3>

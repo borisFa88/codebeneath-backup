@@ -65,7 +65,7 @@
 
 <p class="site-block-paragraph">TCP loopback still runs the full TCP state machine. The sender's kernel constructs a TCP packet, the receiver's kernel parses it, manages window size, handles ACKs, and manages the socket buffer. For every send and receive on a loopback TCP socket, you pay this cost.</p>
 
-<p class="site-block-paragraph">Unix domain sockets also have simpler connection semantics. There is no SYN-ACK handshake and no TIME-WAIT state. When both ends close, the connection is gone at once. (The socket file on disk is a separate matter, covered below.)</p>
+<p class="site-block-paragraph">Unix domain sockets also have simpler connection semantics. There is no SYN-ACK handshake and no TIME-WAIT state. When both ends close, the connection is gone at once. (The socket file on disk is a separate matter, covered below.) Over TCP, every new connection pays for both, which is why HTTP clients keep their connections open: <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> counts the TIME_WAIT sockets a client leaves behind without it.</p>
 
 <p class="site-block-paragraph">A third advantage: credentials. Unix domain sockets let you query the peer process's UID and GID directly via SO_PEERCRED (Linux) or LOCAL_PEERCRED (BSD). This is a built-in security feature that TCP loopback cannot match without an application-level protocol.</p>
 
@@ -229,9 +229,9 @@ TCP / Unix:         1.68x
 
 <p class="site-block-paragraph">Unix domain sockets are not universally better. TCP loopback has real advantages in specific scenarios:</p>
 
-<p class="site-block-paragraph"><strong>Process isolation:</strong> A process in another container or mount namespace cannot see your socket file unless you mount it in, so TCP is the usual choice there. Note that 127.0.0.1 belongs to each network namespace too: two containers reach each other over a shared network, not over each other's loopback.</p>
+<p class="site-block-paragraph"><strong>Process isolation:</strong> A process in another container or mount namespace cannot see your socket file unless you mount it in, so TCP is the usual choice there. Note that 127.0.0.1 belongs to each network namespace too: two containers reach each other over a shared network, not over each other's loopback. <a href="/notOnlyHttp/container-networking-explained.html">How container networking works, from veth to the bridge</a> shows that path.</p>
 
-<p class="site-block-paragraph"><strong>Network debuggability:</strong> You can use netstat, ss, lsof, and packet capture tools to inspect TCP loopback traffic. Unix sockets show up in ss -x and lsof, but tcpdump cannot capture their traffic.</p>
+<p class="site-block-paragraph"><strong>Network debuggability:</strong> You can use netstat, ss, lsof, and packet capture tools to inspect TCP loopback traffic. Unix sockets show up in ss -x and lsof, but tcpdump cannot capture their traffic. strace sees both: strace -f -e trace=network prints the socket() and connect() calls with the socket path or the IP address (see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux system calls, traced with strace</a>).</p>
 
 <p class="site-block-paragraph"><strong>Language and platform compatibility:</strong> Every language supports TCP sockets. Not every language has first-class Unix socket support (though most do now).</p>
 
@@ -329,7 +329,7 @@ conn, _ := net.Dial("unix", "/tmp/myservice.sock")
 
 <h3>Do I always need to use Unix sockets for local IPC?</h3>
 
-<p>No. Use TCP loopback if you need cross-namespace communication, broader tool support, or language compatibility you are uncertain about. Unix sockets win for same-machine performance and security (credentials). If the service will eventually be remote, TCP is the better long-term choice.</p>
+<p>No. Use TCP loopback if you need cross-namespace communication, broader tool support, or language compatibility you are uncertain about. Unix sockets win for same-machine performance and security (credentials). If the service will eventually be remote, TCP is the better long-term choice. Our <a href="/category/not-only-http/">sockets and file transfer articles</a> cover TCP and UDP once the two ends sit on different machines.</p>
 
 <h3>Can I use Unix domain sockets on Windows?</h3>
 

@@ -292,7 +292,7 @@ Closing file1.txt
 </code></pre>
 
 <p class="site-block-paragraph">
-All three files remain open for the duration of the loop. If you are processing thousands of files, this approach exhausts file descriptor limits. The correct pattern is to wrap the resource allocation in a separate function call:
+All three files remain open for the duration of the loop. If you are processing thousands of files, this approach exhausts the <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">file descriptor limit</a> and fails with "too many open files". The correct pattern is to wrap the resource allocation in a separate function call:
 </p>
 
 <pre><code class="language-go">package main
@@ -341,7 +341,7 @@ All files closed as each processFile returned
 </code></pre>
 
 <p class="site-block-paragraph">
-By extracting the file processing into its own function, the defer fires at each function return, ensuring files close immediately after use.
+By extracting the file processing into its own function, the defer fires at each function return, ensuring files close immediately after use. You can watch the difference with strace -f -e trace=openat,close: in the loop version every close comes after the last openat, in the fixed version each openat is followed by its close (see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux system calls, traced with strace</a>).
 </p>
 
 <h2>Defer with Named Return Values</h2>
@@ -439,7 +439,7 @@ Go's defer is often compared to Java's finally block, but they differ in subtle 
 </table>
 
 <p class="site-block-paragraph">
-Java's finally is scoped to a try block, whereas Go's defer is scoped to the enclosing function. This means Go's defer is more flexible for cleanup distributed across a function, but also more error-prone if not used carefully. For more details on Go fundamentals, see our <a href="/nonJava/go-lang.html">Go language guide</a>.
+Java's finally is scoped to a try block, whereas Go's defer is scoped to the enclosing function. This means Go's defer is more flexible for cleanup distributed across a function, but also more error-prone if not used carefully. For more details on Go fundamentals, see our <a href="/nonJava/go-lang.html">Go language guide</a>. Cleanup in Java, C and C++ is covered in our other <a href="/category/languages/">programming languages articles</a>.
 </p>
 
 <h2>Common Mistakes</h2>
