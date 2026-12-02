@@ -11,3 +11,6 @@
 pre:not([class*="language-"])>code.hljs[class*="language-"]{background:#282c34;color:#abb2bf}
 /* Phones: a wide table scrolls sideways inside the article instead of widening the whole page. */
 @media (max-width:600px){.entry-content table{display:block;max-width:100%;overflow-x:auto}}
+/* Phones: pictures, long links and inline code never widen the page (tables already scroll on their own). */
+img{max-width:100%;height:auto}
+@media (max-width:600px){.entry-content :is(p,li,h2,h3,.terminal){overflow-wrap:anywhere}.entry-content :is(p,li) code{white-space:normal}}
