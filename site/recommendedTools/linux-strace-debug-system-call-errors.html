@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE | Code Beneath" />
 <meta name="twitter:description" content="Debug why Linux processes fail with strace. See exact system calls behind permission denied and EADDRINUSE errors with runnable examples and output." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE", "name": "Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE", "description": "Debug why Linux processes fail with strace. See exact system calls behind permission denied and EADDRINUSE errors with runnable examples and output.", "url": "https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE", "name": "Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE", "description": "Debug why Linux processes fail with strace. See exact system calls behind permission denied and EADDRINUSE errors with runnable examples and output.", "url": "https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE", "item": "https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,16 +47,16 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/tools/">Development Tools</a></nav>
 <h1 class="site-block-post-title">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> run the failing program under strace and read the line that returns -1: it names the system call, its arguments and the errno. On our Linux runner, a second Go server on a busy port showed bind(...) = -1 EADDRINUSE, a C program reading /etc/shadow as a normal user showed openat(...) = -1 EACCES, and a Python script that kept every file it opened reached descriptor 1023 before openat returned EMFILE at a limit of 1024. Use -f for multithreaded programs such as Go servers, and -Z to print only the calls that failed.</p>
-<p class="site-block-paragraph">When a Linux process fails silently or crashes with a cryptic error, your first instinct should be to reach for strace. This system call tracer shows every interaction between your program and the kernel, making it invaluable for diagnosing linux strace permission denied eaddrinuse debugging example scenarios that would otherwise leave you guessing. Rather than installing debug symbols, rebuilding with verbose logging, or squinting at error codes in documentation, strace lets you watch the actual system calls in real time. In this article we trace real failures: a web server unable to bind to port 8080, a file utility hitting permission walls, and a process leaking file descriptors.</p>
+<p class="site-block-paragraph">When a Linux process fails silently or with a cryptic error, strace shows the system call that failed, with its arguments and the errno the kernel returned. Rather than installing debug symbols, rebuilding with verbose logging, or squinting at error codes in documentation, you watch the actual system calls in real time. Below we trace three real failures: a Go server that cannot bind to port 8080 (EADDRINUSE), a C program that is denied read access to /etc/shadow (EACCES), and a Python script that leaks file descriptors until openat fails with EMFILE.</p>
 
 <h2>What strace Does and Why It Matters</h2>
 
 <p class="site-block-paragraph">strace intercepts and logs every system call your program makes, along with its arguments and return values. When bind() fails with EADDRINUSE, strace shows you the exact address and port it tried. When open() returns permission denied, you see the exact flags and mode bits attempted. This is the lowest level you can observe without kernel source or a debugger, and it requires no application code changes.</p>
 
-<p class="site-block-paragraph">The kernel boundary is where most real failures live. A Java application might report "cannot listen on port 8080," but that's a wrapper around a failed bind() syscall. Go's net package might say "address already in use," but the underlying error comes from the kernel returning EADDRINUSE. strace strips the abstraction layer.</p>
+<p class="site-block-paragraph">A Java application might report "cannot listen on port 8080," but that's a wrapper around a failed bind() syscall. Go's net package might say "address already in use," but the underlying error comes from the kernel returning EADDRINUSE. strace strips the abstraction layer.</p>
 
 <h2>Getting Started: Basic strace Usage</h2>
 
@@ -117,15 +117,13 @@ strace -f -e trace=socket,setsockopt,bind,listen ./server
 
 <p class="site-block-paragraph">The socket is file descriptor 4. Go sets SO_REUSEADDR before bind, so this is not a leftover TIME_WAIT connection: another socket is bound to the address. strace prints the port as htons(8080) because the kernel receives it in network byte order. The -1 with EADDRINUSE is the kernel's answer, and the last line is the same error as Go reports it.</p>
 
-<p class="site-block-paragraph">The sequence first published here, which kills the first server and then runs strace on go run without -f, never fails: the port is already free, the second server starts normally, and the trace holds no bind call at all. We ran it to check: zero bind lines.</p>
-
 <p class="site-block-paragraph">To find which process owns it:</p>
 
 <pre><code class="language-bash">$ ss -tlnp | grep 8080
 LISTEN 0      4096       127.0.0.1:8080      0.0.0.0:*    users:(("server",pid=3352,fd=4))
 </code></pre>
 
-<p class="site-block-paragraph">Or trace the entire system with sudo lsof -i :8080. But strace told you exactly which syscall failed and why. If the error had been EACCES, the address is protected: usually a port below 1024, which only a process with root or CAP_NET_BIND_SERVICE may bind.</p>
+<p class="site-block-paragraph">Or trace the entire system with sudo lsof -i :8080. But strace told you exactly which syscall failed and why. If the error had been EACCES, the address is protected, for example a port below 1024, which only a process with root or CAP_NET_BIND_SERVICE may bind.</p>
 
 <p class="site-block-paragraph">strace does not show TCP state changes, but it can show every socket call. The network class does that (strace 6.8 prefers the spelling %network; the bare name still works):</p>
 
@@ -180,7 +178,7 @@ fopen: Permission denied
 -rw-r----- 1 root shadow 995 Nov 30 10:14 /etc/shadow
 </code></pre>
 
-<p class="site-block-paragraph">Typically it is -rw-r----- (mode 640) owned by root:shadow. If you run as a regular user, you get EACCES. If you run with sudo, strace shows:</p>
+<p class="site-block-paragraph">On our runner it is -rw-r----- (mode 640), owned by root:shadow. If you run as a regular user, you get EACCES. If you run with sudo, strace shows:</p>
 
 <pre><code class="language-bash">$ sudo strace -e openat ./shadow &gt; /dev/null
 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
@@ -195,7 +193,7 @@ openat(AT_FDCWD, "/etc/shadow", O_RDONLY) = 3
 
 <h2>Case Study 3: File Descriptor Leaks</h2>
 
-<p class="site-block-paragraph">A Python script opens a file in a loop and never calls close(). Whether that leaks depends on what still refers to the file. Here is the version first published in this article:</p>
+<p class="site-block-paragraph">A Python script opens a file in a loop and never calls close(). Whether that leaks depends on what still refers to the file. Start with this one, leak.py:</p>
 
 <pre><code class="language-python">import os
 import sys
@@ -253,7 +251,7 @@ openat(AT_FDCWD, "/etc/hostname", O_RDONLY|O_CLOEXEC) = -1 EMFILE (Too many open
 Error at iteration 1019: [Errno 24] Too many open files: '/etc/hostname'
 </code></pre>
 
-<p class="site-block-paragraph">1024 is a common default for the soft limit; our runner allowed 65,536, which is why we lowered it for the test.</p>
+<p class="site-block-paragraph">Our runner allowed 65,536 open files, which is why we lowered the limit for the test.</p>
 
 <p class="site-block-paragraph">To count opens and closes, cut each line at its first parenthesis:</p>
 
@@ -262,7 +260,7 @@ Error at iteration 1019: [Errno 24] Too many open files: '/etc/hostname'
    1045 openat
 </code></pre>
 
-<p class="site-block-paragraph">For leak.py the two counts are close, and the /etc/hostname lines pair up one to one. For leak_list.py, without the lower limit, the same count gave 2,045 openat against 2,039 close, because the interpreter closes every file it still holds when it exits; watch the descriptor numbers while the program runs instead. The count first published here used awk '{print $1}', which counts "openat(AT_FDCWD," and every "close(N)" as separate words and hides the totals.</p>
+<p class="site-block-paragraph">For leak.py the two counts are close, and the /etc/hostname lines pair up one to one. For leak_list.py, without the lower limit, the same count gave 2,045 openat against 2,039 close, because the interpreter closes every file it still holds when it exits; watch the descriptor numbers while the program runs instead. Cutting at the parenthesis matters: awk '{print $1}' would count "openat(AT_FDCWD," and every "close(N)" as separate words and hide the totals.</p>
 
 <p class="site-block-paragraph">Either way, closing the file yourself makes the behavior explicit, in any Python implementation:</p>
 
@@ -417,7 +415,7 @@ write(1, "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", 37) = 37
 <pre><code class="language-bash">grep -E '(bind|EADD|EACCES|EMFILE)' server.log
 </code></pre>
 
-<p class="site-block-paragraph">In a 10,000 line trace, this finds the exact line where the failure occurred.</p>
+<p class="site-block-paragraph">In a long trace, this finds the exact line where the failure occurred.</p>
 
 <h2>Attaching to Running Processes</h2>
 
@@ -426,7 +424,7 @@ write(1, "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", 37) = 37
 <pre><code class="language-bash">strace -p 5432 -e trace=network,desc -o nginx.log
 </code></pre>
 
-<p class="site-block-paragraph">strace will attach and begin logging immediately. Press Ctrl+C to detach without killing the process. This is invaluable for debugging production services without restarting them.</p>
+<p class="site-block-paragraph">strace will attach and begin logging immediately. Press Ctrl+C to detach without killing the process. This lets you debug production services without restarting them.</p>
 
 <p class="site-block-paragraph">If you want to trace a process only while it is handling a specific request, attach, generate the request in another terminal, then detach. You will see the entire sequence of syscalls triggered by that one request.</p>
 
@@ -434,17 +432,17 @@ write(1, "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", 37) = 37
 
 <p class="site-block-paragraph">Mistake 1: Forgetting to redirect stderr. strace writes to stderr by default. If you use &gt; to redirect stdout, strace output mixes with program output. Use 2&gt; file or -o file.</p>
 
-<p class="site-block-paragraph">Mistake 2: Not filtering syscalls when the output is huge. Running strace with no filters on a busy server fills a log very quickly. Always use -e to narrow scope. Start broad (trace=network,file), then narrow to specific calls (socket,bind,accept).</p>
+<p class="site-block-paragraph">Mistake 2: Not filtering syscalls when the output is huge. Running strace with no filters on a busy server fills a log very quickly. Use -e to narrow scope. Start broad (trace=network,file), then narrow to specific calls (socket,bind,accept).</p>
 
 <p class="site-block-paragraph">Mistake 3: Misinterpreting return values. If a syscall returns 0, it succeeded. If it returns -1, it failed and the line will show an errno. If it returns a positive number (for socket or openat), that is a file descriptor. Do not confuse success with failure.</p>
 
 <p class="site-block-paragraph">Mistake 4: Running strace without root when tracing system daemons. Some syscalls require elevated privilege to observe. Use sudo strace or run as root if you get "Operation not permitted."</p>
 
-<p class="site-block-paragraph">Mistake 5: Assuming the exact order of syscalls in the output. Asynchronous operations, threads, and timer callbacks can reorder syscalls. Always look at the full context: which file descriptor, which address, which flags.</p>
+<p class="site-block-paragraph">Mistake 5: Assuming the exact order of syscalls in the output. Asynchronous operations, threads, and timer callbacks can reorder syscalls. Look at the full context: which file descriptor, which address, which flags.</p>
 
 <h2>Integration with Security Auditing</h2>
 
-<p class="site-block-paragraph">strace is an essential <a href="/category/security/">security tool</a> for understanding what system calls an untrusted binary actually makes. Rather than reading source code or trusting vendor documentation, you can directly observe every file opened, every socket connected, every signal sent. More tools for this kind of work are in our <a href="/category/tools/">development tools articles</a>.</p>
+<p class="site-block-paragraph">strace is also a <a href="/category/security/">security tool</a> for understanding what system calls an untrusted binary actually makes. Rather than reading source code or trusting vendor documentation, you can directly observe every file opened, every socket connected, every signal sent. More tools for this kind of work are in our <a href="/category/tools/">development tools articles</a>.</p>
 
 <p class="site-block-paragraph">When sandboxing an application, strace helps you build a minimal seccomp filter. First trace the normal operation to see which syscalls are required. Then write a policy that allows only those syscalls and blocks everything else. This turns permission denied errors into security policies.</p>
 
@@ -485,6 +483,7 @@ read(0, "", 131072)                     = 0
 <h3>How do I capture the full request and response in a socket trace?</h3>
 
 <p class="site-block-paragraph">Use -e write,read -s 4096 to log the full buffer contents. For HTTP, this will show the entire GET request and HTTP response headers in the trace. Note that -s is the maximum string length; large responses will be truncated. For very large data, combine with grep to extract the relevant syscalls only.</p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The earlier steps for reproducing EADDRINUSE killed the first server before starting the second and traced go run without -f, so nothing failed and no bind call showed up. The earlier version also said leak.py leaks descriptors; on CPython it does not, as its trace above shows, and the awk count it used could not show the totals. The examples above keep the first server running, follow threads with -f, and leak through a list.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The traces above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, strace 6.8, Go 1.27.4, Python 3.12, gcc 13.3); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://man7.org/linux/man-pages/man1/strace.1.html">strace(1), Linux manual page</a>: -f, -c, -r, -Z and the %file, %network and %desc classes</li><li><a href="https://man7.org/linux/man-pages/man2/bind.2.html">bind(2), Linux manual page</a>: EADDRINUSE and EACCES from bind</li><li><a href="https://man7.org/linux/man-pages/man7/ip.7.html">ip(7), Linux manual page</a>: ports below 1024 need CAP_NET_BIND_SERVICE</li><li><a href="https://man7.org/linux/man-pages/man2/open.2.html">open(2), Linux manual page</a>: glibc's open() uses the openat system call since glibc 2.26</li><li><a href="https://man7.org/linux/man-pages/man2/getrlimit.2.html">getrlimit(2), Linux manual page</a>: RLIMIT_NOFILE and EMFILE</li><li><a href="https://github.com/torvalds/linux/blob/master/include/uapi/asm-generic/errno-base.h">Linux source: errno-base.h</a>: ENOENT 2, EAGAIN 11, EACCES 13, EMFILE 24</li><li><a href="https://github.com/torvalds/linux/blob/master/include/uapi/asm-generic/errno.h">Linux source: errno.h</a>: EADDRINUSE 98, ECONNREFUSED 111</li><li><a href="https://docs.python.org/3/reference/datamodel.html">Python reference: the data model</a>: CPython frees most objects as soon as they become unreachable</li><li><a href="https://docs.python.org/3/library/io.html">Python io module: IOBase.__del__</a>: freeing a file object calls its close() method</li></ul>

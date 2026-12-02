@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation | Code Beneath" />
 <meta name="twitter:description" content="Read and parse X.509 certificates in Java with CertificateFactory, split DNs with LdapName, and validate chains with CertPathValidator. Tested on Java 25." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation", "name": "Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation", "description": "Read and parse X.509 certificates in Java with CertificateFactory, split DNs with LdapName, and validate chains with CertPathValidator. Tested on Java 25.", "url": "https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation", "name": "Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation", "description": "Read and parse X.509 certificates in Java with CertificateFactory, split DNs with LdapName, and validate chains with CertPathValidator. Tested on Java 25.", "url": "https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation", "item": "https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,33 +47,17 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">Reading and Parsing X.509 Certificates in Java: Certificate Chain Validation</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> the JDK is enough. <code>CertificateFactory</code> reads PEM and DER, <code>getSubjectX500Principal()</code> gives the subject name (<code>getSubjectDN()</code> is deprecated since Java 16), <code>LdapName</code> splits that name into fields correctly, and <code>CertPathValidator</code> checks a chain from the leaf up to a trust anchor. On Java 25 a chain that also held the root still validated, a reversed chain failed, revocation checking with no CRL or OCSP source failed, and an expired root used as the trust anchor was still accepted.</p>
 <p class="site-block-paragraph">
-Extracting certificate details and validating certificate chains in Java requires understanding the X.509 standard and the built-in APIs available since Java 1.4. Many engineers reach for Apache Commons or Bouncy Castle before trying the standard library, but the standard APIs are sufficient for most real-world tasks: reading PEM and DER files, extracting distinguished names, validating chains, and checking self-signed certificates. Every class below compiles with <code>javac -Xlint:all</code> on Java 25 without a warning, and every output shown is from running it.
+Extracting certificate details and validating certificate chains in Java requires understanding the X.509 standard and the built-in APIs available since Java 1.4. The standard library covers every task below without Apache Commons or Bouncy Castle: reading PEM and DER files, extracting distinguished names, validating chains, and checking self-signed certificates. Every class below compiles with <code>javac -Xlint:all</code> on Java 25 without a warning, and every output shown is from running it.
 </p>
 
 <h2>Why You Need Certificate Chain Validation</h2>
 
 <p class="site-block-paragraph">
 When your application receives a certificate from a client (in mutual TLS, for example) or validates a server certificate, you need to ensure the chain is complete and each certificate was signed by the next one in the chain. This is not just an optional security measure: it is the foundation of trust. A self-signed certificate with an incomplete chain or an expired intermediate will cause authentication to fail. Understanding how to validate this yourself, rather than delegating it to a framework, gives you visibility into what is actually happening during the handshake.
-</p>
-
-<p class="site-block-paragraph">
-The version of this article first published here did not hold up when we ran it: four of its six classes did not compile, because each used classes it never imported (<code>FileInputStream</code>, <code>X509Certificate</code>, <code>Map</code> and others), and the two that compiled used the deprecated <code>getSubjectDN()</code> and <code>getIssuerDN()</code>. Compiled one by one with <code>javac -Xlint:deprecation</code>:
-</p>
-
-<pre><code class="language-bash">CertificateParser: javac exit 0 (0 errors, 2 warnings)
-ChainValidator: javac exit 1 (7 errors, 0 warnings)
-ClientCertValidator: javac exit 0 (0 errors, 2 warnings)
-DNParser: javac exit 1 (13 errors, 0 warnings)
-ExtensionExtractor: javac exit 1 (9 errors, 0 warnings)
-SelfSignedValidator: javac exit 1 (11 errors, 0 warnings)
-</code></pre>
-
-<p class="site-block-paragraph">
-The classes below are the fixed versions. Two of the published explanations were also wrong, the regex that was said to split a distinguished name correctly and the warning about the root in a chain; both are corrected below with the test that shows it.
 </p>
 
 <h2>The Test Certificates</h2>
@@ -187,7 +171,7 @@ Certificates in chain.pem: 3
 </code></pre>
 
 <p class="site-block-paragraph">
-Use <code>generateCertificate()</code> for a single certificate and <code>generateCertificates()</code> (plural) for a file that holds several: <code>chain.pem</code> holds the server certificate, the intermediate and the root, so the list has 3. The factory takes DER in binary or in Base64 between <code>-----BEGIN CERTIFICATE-----</code> lines (the Java documentation), so the PEM and the DER file give the same certificate, as the <code>true</code> shows. The published version printed the same names with the deprecated <code>getSubjectDN()</code> and <code>getIssuerDN()</code>, and never closed its streams on an error; this one uses <code>getSubjectX500Principal()</code> and try-with-resources.
+Use <code>generateCertificate()</code> for a single certificate and <code>generateCertificates()</code> (plural) for a file that holds several: <code>chain.pem</code> holds the server certificate, the intermediate and the root, so the list has 3. The factory takes DER in binary or in Base64 between <code>-----BEGIN CERTIFICATE-----</code> lines (the Java documentation), so the PEM and the DER file give the same certificate, as the <code>true</code> shows. The class uses <code>getSubjectX500Principal()</code> and <code>getIssuerX500Principal()</code>: <code>getSubjectDN()</code> and <code>getIssuerDN()</code> are deprecated since Java 16. Try-with-resources closes the file streams even on an error.
 </p>
 
 <h2>Extracting and Parsing Distinguished Names</h2>
@@ -248,7 +232,7 @@ C = US
 </code></pre>
 
 <p class="site-block-paragraph">
-RFC 2253 separates RDNs (relative distinguished names) with commas and escapes a comma inside a value as <code>\,</code>. <code>LdapName</code> keeps "Acme, Inc." as one value. Its list starts at the right end of the string (the documentation: the rightmost RDN is at index 0), which is why CN comes first here. The version first published here split the string with a regex lookahead instead, and said it handled escaped commas correctly. It does not: on the DN above it cut at the escaped comma and missed the real one after <code>C=US</code> (the test is in the edge cases section below). That class also did not compile.
+RFC 2253 separates RDNs (relative distinguished names) with commas and escapes a comma inside a value as <code>\,</code>. <code>LdapName</code> keeps "Acme, Inc." as one value. Its list starts at the right end of the string (the documentation: the rightmost RDN is at index 0), which is why CN comes first here. Splitting the string with a regex lookahead instead gets this wrong: on the DN above, the regex tested in the edge cases section below cut at the escaped comma and missed the real one after <code>C=US</code>.
 </p>
 
 <h2>Validating Certificate Chains</h2>
@@ -331,7 +315,7 @@ Chain validation with KeyStore succeeded
 </code></pre>
 
 <p class="site-block-paragraph">
-The path starts with the leaf (server) certificate, followed by the intermediates; the trust anchor is the root certificate, or every trusted certificate in a KeyStore. A new <code>PKIXParameters</code> has revocation checking switched on (the Java documentation), and with it on and no CRL or OCSP source, validation fails, as the edge cases below show; <code>setRevocationEnabled(false)</code> is right for an offline check like this one, and revocation data has to be supplied when you need it. The published version did not compile (it used <code>FileInputStream</code> without importing it), and its KeyStore method, never called from its <code>main</code>, asked for a JKS store; this one uses <code>KeyStore.getDefaultType()</code>, which is PKCS12 since Java 9.
+The path starts with the leaf (server) certificate, followed by the intermediates; the trust anchor is the root certificate, or every trusted certificate in a KeyStore. A new <code>PKIXParameters</code> has revocation checking switched on (the Java documentation), and with it on and no CRL or OCSP source, validation fails, as the edge cases below show; <code>setRevocationEnabled(false)</code> is right for an offline check like this one, and revocation data has to be supplied when you need it. The KeyStore method asks for <code>KeyStore.getDefaultType()</code>, which is PKCS12 since Java 9.
 </p>
 
 <h2>Handling Self-Signed Certificates</h2>
@@ -404,14 +388,10 @@ Signature is valid
 Certificate has expired
 </code></pre>
 
-<p class="site-block-paragraph">
-The published version compared the deprecated <code>getSubjectDN()</code> and <code>getIssuerDN()</code> and did not compile; this one compares the two <code>X500Principal</code> objects.
-</p>
-
 <h2>Extracting Public Keys and Certificate Extensions</h2>
 
 <p class="site-block-paragraph">
-Beyond the basic DN and validity, certificates contain extensions like Subject Alternative Name (SAN), Key Usage, Extended Key Usage, and Authority Key Identifier. These extensions are crucial for modern PKI.
+Beyond the basic DN and validity, certificates contain extensions like Subject Alternative Name (SAN), Key Usage, Extended Key Usage, and Authority Key Identifier.
 </p>
 
 <pre><code class="language-java">import java.io.FileInputStream;
@@ -511,7 +491,7 @@ IP: 127.0.0.1
 </code></pre>
 
 <p class="site-block-paragraph">
-The OIDs are the standard extensions of RFC 5280, all under 2.5.29: 14 is the subject key identifier, 15 key usage (marked critical by our <code>leaf.ext</code>), 17 the Subject Alternative Names, 35 the authority key identifier and 37 extended key usage. <code>getSubjectAlternativeNames()</code> returns each name as a pair of (type, value), with the types of RFC 5280's GeneralName: 2 is a DNS name, 7 an IP address. Names belong there: RFC 9525 says it is no longer valid to identify a service by the CN. The published version did not compile, and printed the OIDs in whatever order the set returned them; this one sorts them.
+The OIDs are the standard extensions of RFC 5280, all under 2.5.29: 14 is the subject key identifier, 15 key usage (marked critical by our <code>leaf.ext</code>), 17 the Subject Alternative Names, 35 the authority key identifier and 37 extended key usage. <code>getSubjectAlternativeNames()</code> returns each name as a pair of (type, value), with the types of RFC 5280's GeneralName: 2 is a DNS name, 7 an IP address. Names belong there: RFC 9525 says it is no longer valid to identify a service by the CN.
 </p>
 
 <h2>Complete Integration Example with mTLS Context</h2>
@@ -595,7 +575,7 @@ Client certificate validation PASSED
 </code></pre>
 
 <p class="site-block-paragraph">
-This checks one level only: the client certificate must be signed by the CA directly. For a client certificate issued by an intermediate, use the chain validation above. In a real server, you would store the trusted CA certificate in a KeyStore or load it once at startup. The published version compiled and printed the same, through the deprecated <code>getSubjectDN()</code>; this one also checks the issuer name before the signature.
+This checks one level only: the client certificate must be signed by the CA directly. For a client certificate issued by an intermediate, use the chain validation above. In a real server, you would store the trusted CA certificate in a KeyStore or load it once at startup. The class also checks the issuer name before the signature.
 </p>
 
 <h2>Edge Cases, Tested</h2>
@@ -687,13 +667,13 @@ LdapName, 3 RDNs from the right: [CN=api.example.com] [O=Acme, Inc.] [C=US]
 </code></pre>
 
 <p class="site-block-paragraph">
-A path that also holds the root validates; a reversed path does not; revocation checking with no source fails; and an expired root used as the trust anchor is accepted. That last one is by design: in RFC 5280's path validation, the trust anchor is a name and a public key, and its validity dates are not among the inputs. The last lines show the published regex splitting the DN into three wrong parts, while <code>LdapName</code> finds the three right ones.
+A path that also holds the root validates; a reversed path does not; revocation checking with no source fails; and an expired root used as the trust anchor is accepted. That last one is by design: in RFC 5280's path validation, the trust anchor is a name and a public key, and its validity dates are not among the inputs. The last lines show the regex lookahead splitting the DN into three wrong parts, while <code>LdapName</code> finds the three right ones.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-<strong>Not checking expiry:</strong> A valid signature does not guarantee the certificate is current. Always call <code>checkValidity()</code>.
+<strong>Not checking expiry:</strong> A valid signature does not guarantee the certificate is current. Call <code>checkValidity()</code> as well, as <code>SelfSignedValidator</code> does.
 </p>
 
 <p class="site-block-paragraph">
@@ -701,11 +681,11 @@ A path that also holds the root validates; a reversed path does not; revocation 
 </p>
 
 <p class="site-block-paragraph">
-<strong>Worrying about the root in the chain:</strong> a chain file read with <code>generateCertificates()</code> often holds the root too. That does no harm: the path leaf, intermediate, root validated against the same root as trust anchor, just like leaf, intermediate. The first version of this article warned against it; the test above says otherwise.
+<strong>Worrying about the root in the chain:</strong> a chain file read with <code>generateCertificates()</code> can hold the root too, as <code>chain.pem</code> does. That does no harm: the path leaf, intermediate, root validated against the same root as trust anchor, just like leaf, intermediate.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Not handling escaped commas in DNs:</strong> A simple <code>split(",")</code> on a DN string will break if a field value contains an escaped comma, and so did the regex lookahead first published here. Use <code>LdapName</code>.
+<strong>Not handling escaped commas in DNs:</strong> A simple <code>split(",")</code> on a DN string will break if a field value contains an escaped comma, and so does the regex lookahead tested above. Use <code>LdapName</code>.
 </p>
 
 <p class="site-block-paragraph">
@@ -741,9 +721,10 @@ In our test, <code>CertPathValidator</code> still accepted it: a root that expir
 
 <h3>How do I get the fingerprint of a certificate?</h3>
 <p>
-Use <code>cert.getEncoded()</code> to get the DER bytes, then compute a hash (SHA-256 is common): <code>MessageDigest.getInstance("SHA-256").digest(cert.getEncoded())</code>. Convert to hex for display.
+Use <code>cert.getEncoded()</code> to get the DER bytes, then compute a hash (SHA-256, for example): <code>MessageDigest.getInstance("SHA-256").digest(cert.getEncoded())</code>. Convert to hex for display.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: Four of the six classes first published here did not compile (missing imports), and the other two used the deprecated <code>getSubjectDN()</code> and <code>getIssuerDN()</code>. The earlier version's regex lookahead for splitting a DN cut a value at an escaped comma, and its warning against keeping the root in the chain was wrong: such a chain validated.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Temurin Java 25.0.5.1, OpenSSL 3.0.13); the commands are shown with each result. More on certificates and keys in our <a href="/category/security/">security articles</a>. The API behavior is documented here:</p>
 <ul><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/cert/X509Certificate.html">X509Certificate, Java SE 25 API</a>: getSubjectDN() and getIssuerDN() deprecated since 16; GeneralName types 2 and 7</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/cert/CertificateFactory.html">CertificateFactory, Java SE 25 API</a>: DER in binary or Base64 between BEGIN and END lines</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/cert/CertPathValidator.html">CertPathValidator, Java SE 25 API</a>: since 1.4</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/cert/PKIXParameters.html">PKIXParameters, Java SE 25 API</a>: the RevocationEnabled flag starts as true</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.naming/javax/naming/ldap/LdapName.html">LdapName, Java SE 25 API</a>: RFC 2253 names; the rightmost RDN is at index 0</li><li><a href="https://www.rfc-editor.org/rfc/rfc5280#section-6.1.1">RFC 5280, section 6.1.1</a>: trust anchor information: issuer name and public key</li><li><a href="https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1">RFC 5280, section 4.2.1</a>: the extension OIDs under 2.5.29</li><li><a href="https://www.rfc-editor.org/rfc/rfc9525">RFC 9525</a>: a service is no longer identified by the CN</li><li><a href="https://openjdk.org/jeps/229">JEP 229: Create PKCS12 Keystores by Default</a>: PKCS12 replaced JKS as the default type in Java 9</li></ul>

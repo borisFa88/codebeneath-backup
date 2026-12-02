@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Unix Domain Sockets vs TCP Loopback: Faster Local IPC | Code Beneath" />
 <meta name="twitter:description" content="Unix domain socket vs TCP localhost for local IPC: architecture, performance differences, and when each wins. Complete runnable benchmarks in Go." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Unix Domain Sockets vs TCP Loopback: Faster Local IPC", "name": "Unix Domain Sockets vs TCP Loopback: Faster Local IPC", "description": "Unix domain socket vs TCP localhost for local IPC: architecture, performance differences, and when each wins. Complete runnable benchmarks in Go.", "url": "https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Unix Domain Sockets vs TCP Loopback: Faster Local IPC", "name": "Unix Domain Sockets vs TCP Loopback: Faster Local IPC", "description": "Unix domain socket vs TCP localhost for local IPC: architecture, performance differences, and when each wins. Complete runnable benchmarks in Go.", "url": "https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Unix Domain Sockets vs TCP Loopback: Faster Local IPC", "item": "https://codebeneath.com/notOnlyHttp/unix-domain-sockets-vs-tcp.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,14 +47,14 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">Unix Domain Sockets vs TCP Loopback: Faster Local IPC</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> on Linux, a Unix domain socket is faster than TCP on 127.0.0.1 for local IPC, because it skips the TCP/IP stack. In our 256-byte echo test it was 1.68x to 1.76x faster with one client (3.0 µs against 5.2 µs per round trip) and 1.62x to 1.71x faster with ten clients. Use TCP when the two ends may end up on different machines, or in containers that do not share the socket file.</p>
-<p class="site-block-paragraph">When you need two processes on the same machine to communicate, you have a choice: bind to 127.0.0.1 on a TCP port, or use a Unix domain socket. The question of unix domain socket vs tcp localhost matters because one is faster, simpler to clean up, and skips the entire TCP stack. Yet many engineers default to TCP loopback out of habit or framework convenience, never measuring the actual cost. This article shows you exactly what happens beneath each approach and gives you runnable code to benchmark both.</p>
+<p class="site-block-paragraph">When you need two processes on the same machine to communicate, you have a choice: bind to 127.0.0.1 on a TCP port, or use a Unix domain socket. The Unix socket skips the TCP/IP stack; TCP loopback runs all of it, even though the traffic never leaves the machine. Below is what the kernel does in each case, and a Go program that benchmarks both.</p>
 
 <h2>What is a Unix Domain Socket?</h2>
 
-<p class="site-block-paragraph">A Unix domain socket (UDS) is a bidirectional communication channel between processes on the same host. It is a file-like object, not a network socket. The kernel copies data from the sender straight into the receiving socket's queue, without going through the TCP/IP stack. You create a socket file, usually in /tmp, and both client and server open it by path.</p>
+<p class="site-block-paragraph">A Unix domain socket (UDS) is a bidirectional communication channel between processes on the same host. It is a file-like object, not a network socket. The kernel copies data from the sender straight into the receiving socket's queue, without going through the TCP/IP stack. You create a socket file at a path, such as /tmp/uds-bench.sock in the benchmark below, and both client and server open it by path.</p>
 
 <p class="site-block-paragraph">In contrast, TCP loopback (127.0.0.1) is a real network socket. Even though traffic never leaves the machine, it still travels through the network stack: network layer (IP), transport layer (TCP), checksum computation, buffer management, and all the overhead designed for remote peers.</p>
 
@@ -244,7 +244,7 @@ TCP / Unix:         1.68x
 
 <p class="site-block-paragraph">A subtle difference: Unix domain socket files persist on disk until explicitly deleted. If your process crashes or hangs, the socket file remains, and the next invocation may fail because the file already exists. You must clean it up in code or with a systemd service configuration.</p>
 
-<p class="site-block-paragraph">TCP sockets are cleaned up automatically by the kernel after TIME-WAIT expires (typically 60 seconds). If you restart a TCP loopback server on the same port within a few seconds, you risk "Address already in use" errors, but this is temporary and usually predictable.</p>
+<p class="site-block-paragraph">TCP sockets are cleaned up automatically by the kernel after TIME-WAIT expires. If you restart a TCP loopback server on the same port within a few seconds, you risk "Address already in use" errors, but this is temporary.</p>
 
 <p class="site-block-paragraph">The benchmark above removes a stale socket file before it calls Listen, and again when main returns. Where that second removal lives matters. A defer os.Remove inside a helper that creates the listener runs as soon as the helper returns: the server keeps listening, but the path is gone, and every later Dial fails with "no such file or directory".</p>
 
@@ -299,9 +299,9 @@ TCP / Unix:         1.68x
 
 <h2>Common Mistakes</h2>
 
-<p class="site-block-paragraph"><strong>Forgetting to clean up socket files:</strong> If your code creates a Unix socket and the process crashes, the file remains. The next run will fail with "Address already in use" because listen() will try to bind to an existing file. Always defer os.Remove or handle startup cleanup.</p>
+<p class="site-block-paragraph"><strong>Forgetting to clean up socket files:</strong> If your code creates a Unix socket and the process crashes, the file remains. The next run will fail with "Address already in use" because listen() will try to bind to an existing file. Remove a stale file before you call Listen, as the benchmark does, and again on shutdown.</p>
 
-<p class="site-block-paragraph"><strong>Assuming Unix sockets are always faster:</strong> They usually are for simple echo-like workloads, but large message sizes and high-bandwidth scenarios may saturate the socket buffer, and the advantage shrinks. Benchmark your actual workload.</p>
+<p class="site-block-paragraph"><strong>Assuming Unix sockets are always faster:</strong> They were in all five of our runs, but we tested only 256-byte echo messages. Benchmark your actual workload.</p>
 
 <p class="site-block-paragraph"><strong>Reading a reply with a single Read:</strong> Both are stream sockets, so one Read can return part of a message. If the protocol has fixed-size messages, read them with io.ReadFull, as the benchmark does; a plain conn.Read works in a quick test and then fails under load.</p>
 
@@ -313,7 +313,7 @@ TCP / Unix:         1.68x
 
 <h2>Integration with Existing Code</h2>
 
-<p class="site-block-paragraph">If you have an existing TCP loopback service, switching to Unix sockets is straightforward in Go, Java, Python, and most languages. Change only the Listen and Dial calls:</p>
+<p class="site-block-paragraph">If you have an existing TCP loopback service in Go, switching to Unix sockets means changing only the Listen and Dial calls:</p>
 
 <pre><code class="language-go">// Before (TCP)
 listener, _ := net.Listen("tcp", "127.0.0.1:8080")
@@ -334,7 +334,7 @@ conn, _ := net.Dial("unix", "/tmp/myservice.sock")
 
 <h3>Can I use Unix domain sockets on Windows?</h3>
 
-<p>Yes, as of Windows 10 (build 17063) and Windows Server 2019. Older Windows versions do not support them. Most production Windows services still use TCP loopback.</p>
+<p>Yes, on later builds of Windows 10 and on Windows Server 2019. Older Windows versions do not support them.</p>
 
 <h3>How do I set socket permissions safely?</h3>
 

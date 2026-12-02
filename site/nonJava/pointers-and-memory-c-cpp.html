@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Pointers and Memory in C and C++, Without the Fear | Code Beneath" />
 <meta name="twitter:description" content="Master pointers and memory management C++ example: stack, heap, ownership, and smart pointers with runnable code that prints real addresses." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Pointers and Memory in C and C++, Without the Fear", "name": "Pointers and Memory in C and C++, Without the Fear", "description": "Master pointers and memory management C++ example: stack, heap, ownership, and smart pointers with runnable code that prints real addresses.", "url": "https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Pointers and Memory in C and C++, Without the Fear", "name": "Pointers and Memory in C and C++, Without the Fear", "description": "Master pointers and memory management C++ example: stack, heap, ownership, and smart pointers with runnable code that prints real addresses.", "url": "https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Pointers and Memory in C and C++, Without the Fear", "item": "https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Pointers and Memory in C and C++, Without the Fear</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> a pointer holds an address, and the bugs start when the memory at that address is no longer yours. We built and ran every example here with g++ 13.3 on Linux. Reading an int after delete printed garbage and the program exited normally, with no compiler warning; AddressSanitizer and Valgrind each reported that read at its exact line. Deleting the same pointer twice made glibc stop the program. A unique_ptr&lt;int&gt; was 8 bytes, the same as a raw pointer, and a shared_ptr&lt;int&gt; was 16.</p>
 <p class="site-block-paragraph">
-If you come from Java or Go, pointers and memory management in C++ feel like someone handed you a loaded gun without a safety. The language will not stop you from dereferencing null, reading freed memory, or leaking gigabytes. But pointers are not evil. They are the mechanism underneath every network socket, every memory pool, every high-performance system. Once you see what actually happens in memory, the fear dissolves into understanding. This article shows you pointers and memory management C++ example code that prints real addresses, demonstrates the stack, the heap, and the specific mistakes that burn production services.
+If you come from Java or Go, pointers and memory management in C++ feel like someone handed you a loaded gun without a safety. The language will not stop you from dereferencing null, reading freed memory, or leaking memory. It helps to see what actually happens in memory, so the programs below print real addresses on the stack and the heap, then make four classic mistakes on purpose and show what g++, the program itself and AddressSanitizer did with each.
 </p>
 
 <h2>The Stack and Heap, Visible</h2>
@@ -107,7 +107,7 @@ Another stack int address: 0x7ffe22c35834
 </code></pre>
 
 <p class="site-block-paragraph">
-The stack addresses are close together and large (0x7ff...). The heap address is much smaller (0x55...). Every address changed from one run to the next, and in both runs the second local sat 4 bytes above the first. (The version first published here printed a "typical output" in a comment inside the program, with the second local 4 bytes below the first. It was not from a run, so we removed it.) That is not magic. The operating system maps these regions. Variables declared directly in a function live on the stack. Memory allocated with <code>new</code> lives on the heap. The pointer itself (the address value) lives wherever you declare it. The thing it points to lives on the heap or stack depending on how it was created.
+The stack addresses are close together and large (0x7ff...). The heap address is much smaller (0x55...). Every address changed from one run to the next, and in both runs the second local sat 4 bytes above the first. That is not magic. The operating system maps these regions. Variables declared directly in a function live on the stack. Memory allocated with <code>new</code> lives on the heap. The pointer itself (the address value) lives wherever you declare it. The thing it points to lives on the heap or stack depending on how it was created.
 </p>
 
 <p class="site-block-paragraph">
@@ -117,7 +117,7 @@ Stack variables are fast and automatic. They vanish when the function returns. H
 <h2>Ownership and the Use-After-Free Bug</h2>
 
 <p class="site-block-paragraph">
-Here is the most common nightmare in C++: you free memory, then accidentally read or write it anyway.
+Here is a classic C++ bug: you free memory, then accidentally read or write it anyway.
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -167,13 +167,13 @@ The rest of its report points to line 17 of use_after_free.cpp for the read and 
 </p>
 
 <p class="site-block-paragraph">
-Who owns the memory? In the code above, <code>create_number</code> allocates but does not deallocate. The caller gets the pointer and must remember to delete it. If you forget, memory leaks. If you delete twice, the program is broken; on our runner glibc stopped it (Mistake 2 below). If you delete in the wrong place, the other place crashes. This is why everyone dreads C++ in large codebases.
+Who owns the memory? In the code above, <code>create_number</code> allocates but does not deallocate. The caller gets the pointer and must remember to delete it. If you forget, memory leaks. If you delete twice, the program is broken; on our runner glibc stopped it (Mistake 2 below). If you delete in the wrong place, the other place crashes.
 </p>
 
 <h2>Smart Pointers: Automatic Ownership</h2>
 
 <p class="site-block-paragraph">
-In C++11 and later, smart pointers solve ownership with RAII (Resource Acquisition Is Initialization), a C++ technique: the memory is owned by an object that cleans itself up. (The first version of this article said the idea was borrowed from Rust. It is C++'s own; Go does the same job with defer.) The two main types are <code>unique_ptr</code> (exclusive ownership) and <code>shared_ptr</code> (reference counted).
+In C++11 and later, smart pointers solve ownership with RAII (Resource Acquisition Is Initialization), a C++ technique: the memory is owned by an object that cleans itself up. The two main types are <code>unique_ptr</code> (exclusive ownership) and <code>shared_ptr</code> (reference counted).
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -352,7 +352,7 @@ In practice, on a <a href="/nonJava/native-language.html">native language</a> li
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-The four snippets first published here were fragments, and three of them do not compile on their own. Below, each one is a whole program. We built each with g++ -Wall -Wextra -g and ran it, then built it again with -fsanitize=address and ran that.
+Each mistake below is a whole program. We built each with g++ -Wall -Wextra -g and ran it, then built it again with -fsanitize=address and ran that.
 </p>
 
 <p class="site-block-paragraph">
@@ -466,7 +466,7 @@ AddressSanitizer reported "attempting double-free", and cppreference warns that 
 <h2>Pointers to Pointers and Indirection</h2>
 
 <p class="site-block-paragraph">
-Sometimes you need a pointer to a pointer. This is rare but essential for callbacks and certain data structures. Here is what is happening at the memory level.
+Sometimes you need a pointer to a pointer, for callbacks and certain data structures. Here is what is happening at the memory level.
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -560,7 +560,7 @@ $ objdump -d --no-show-raw-insn -C refs_asm.o | grep -A4 -E '&lt;modify_by_(poin
 <h2>Arrays and Pointer Decay</h2>
 
 <p class="site-block-paragraph">
-In C++, an array name decays to a pointer to its first element. This is where many off-by-one bugs and buffer overruns live.
+In C++, an array name decays to a pointer to its first element. This is where off-by-one bugs and buffer overruns live.
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -624,13 +624,13 @@ int main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-Function pointers are rare in modern C++. Use <code>std::function</code> or lambdas instead. They are cleaner and type-safer.
+In modern C++ you can use <code>std::function</code> or lambdas instead. They are cleaner and type-safer.
 </p>
 
 <h2>The const Pointer</h2>
 
 <p class="site-block-paragraph">
-Const pointers confuse everyone. Remember: read from right to left. <code>const int* p</code> means "pointer to const int" (you cannot change the int). <code>int* const p</code> means "const pointer to int" (you cannot change the pointer, but can change the int).
+Const pointers are easy to mix up, so read them from right to left. <code>const int* p</code> means "pointer to const int" (you cannot change the int). <code>int* const p</code> means "const pointer to int" (you cannot change the pointer, but can change the int).
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -711,7 +711,7 @@ Address of b.c: 0x7ffd39d41650
 </code></pre>
 
 <p class="site-block-paragraph">
-The compiler does not reorder the members: <code>b.a</code>, <code>b.b</code> and <code>b.c</code> sit at offsets 0, 8 and 16, in the order they were declared (cppreference: members declared later have higher addresses). The first version of this article said it reorders them. It pads instead: 7 bytes after <code>a</code> so that <code>b</code> starts on an 8-byte boundary, and 7 more after <code>c</code>, 24 bytes for 10 bytes of data. <code>Good</code> puts the two chars after the long and needs only 16. You control the order, so group similar-sized fields. This is not usually critical for correctness, but it matters for tight memory constraints or cache-heavy workloads.
+The compiler does not reorder the members: <code>b.a</code>, <code>b.b</code> and <code>b.c</code> sit at offsets 0, 8 and 16, in the order they were declared (cppreference: members declared later have higher addresses). It pads instead: 7 bytes after <code>a</code> so that <code>b</code> starts on an 8-byte boundary, and 7 more after <code>c</code>, 24 bytes for 10 bytes of data. <code>Good</code> puts the two chars after the long and needs only 16. You control the order, so group similar-sized fields. Field order does not change what the program computes, only the size of the struct, which matters when memory is tight.
 </p>
 
 <h2>Common Debugging with Valgrind</h2>
@@ -773,12 +773,12 @@ Only if the caller is not responsible for deleting it. For example, returning a 
 
 <h3>What causes a segmentation fault?</h3>
 <p class="site-block-paragraph">
-Reading or writing memory you do not own. Common causes: dereferencing null, using a dangling pointer, buffer overflow, or corrupted heap. Use AddressSanitizer or Valgrind to find the exact line; both named it in our runs. Use smart pointers to prevent most causes.
+Reading or writing memory you do not own. Common causes: dereferencing null, using a dangling pointer, buffer overflow, or corrupted heap. Use AddressSanitizer or Valgrind to find the exact line; both named it in our runs. Smart pointers prevent the causes that come from a manual delete.
 </p>
 
 <h3>Is C++ memory management faster than garbage collection?</h3>
 <p class="site-block-paragraph">
-We did not measure that here, and it depends on the program. What C++ gives you is control over when cleanup happens: a <code>unique_ptr</code> frees its object at the end of its scope, as the Config example showed, where a collector such as the <a href="/nonJava/jvm-garbage-collection-explained.html">JVM garbage collector</a> decides for itself. However, manual memory management is error-prone. For most code, choose clarity and correctness over micro-optimized manual cleanup.
+We did not measure that here, and it depends on the program. What C++ gives you is control over when cleanup happens: a <code>unique_ptr</code> frees its object at the end of its scope, as the Config example showed, where a collector such as the <a href="/nonJava/jvm-garbage-collection-explained.html">JVM garbage collector</a> decides for itself. However, manual memory management is error-prone. Choose clarity and correctness over micro-optimized manual cleanup.
 </p>
 
 <h3>How do I know if a pointer is valid?</h3>
@@ -788,7 +788,7 @@ You do not, without additional bookkeeping. This is why smart pointers are essen
 
 <h3>What about null pointers?</h3>
 <p class="site-block-paragraph">
-A null pointer (address 0) is not valid to dereference. Always check before dereferencing a raw pointer: <code>if (ptr != nullptr) { ... }</code>. Smart pointers and references eliminate most null checks by design.
+A null pointer (address 0) is not valid to dereference. Always check before dereferencing a raw pointer: <code>if (ptr != nullptr) { ... }</code>. A reference cannot be null, so it needs no such check.
 </p>
 
 <h3>Should I worry about memory alignment when writing network code?</h3>
@@ -801,6 +801,7 @@ Yes, for parsing binary protocols. Misaligned casts can cause crashes or undefin
 Go abstracts memory, but reading about <a href="/nonJava/go-lang.html">Go</a> runtime and escape analysis is enlightening. Go shows you that memory decisions are still being made, just by the compiler, not you. C++ teaches you to make those decisions explicitly and understand the cost. More on C, C++, Go and Python in our <a href="/category/languages/">programming languages articles</a>.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The earlier version said the compiler reorders struct members (it pads them instead) and that RAII was borrowed from Rust (it is a C++ technique). Its stack and heap example showed a "typical output" that did not come from a run, and three of its four Common Mistakes snippets did not compile on their own.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own runs on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, g++ 13.3, glibc 2.39, Valgrind 3.22); the commands are shown with each result. The rules they show are documented here:</p>
 <ul><li><a href="https://en.cppreference.com/w/cpp/memory/unique_ptr">cppreference: std::unique_ptr</a>: since C++11</li><li><a href="https://en.cppreference.com/w/cpp/memory/unique_ptr/make_unique">cppreference: std::make_unique</a>: since C++14</li><li><a href="https://en.cppreference.com/w/cpp/language/raii">cppreference: RAII</a>: a C++ programming technique</li><li><a href="https://en.cppreference.com/w/cpp/language/data_members">cppreference: Non-static data members, Layout</a>: members declared later have higher addresses</li><li><a href="https://en.cppreference.com/w/cpp/memory/shared_ptr/shared_ptr">cppreference: std::shared_ptr constructors</a>: a second owner built from the same raw pointer is likely to lead to undefined behavior</li><li><a href="https://valgrind.org/docs/manual/manual-core.html">Valgrind User Manual: Using and understanding the Valgrind core</a>: your program runs on a synthetic CPU</li><li><a href="https://github.com/google/sanitizers/wiki/AddressSanitizer">AddressSanitizer (google/sanitizers wiki)</a>: detects use after free</li></ul>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors | Code Beneath" />
 <meta name="twitter:description" content="Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "description": "Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies.", "url": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "description": "Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies.", "url": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "item": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,19 +47,19 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/spring-alternatives/">Spring Framework</a></nav>
 <h1 class="site-block-post-title">Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
-<strong>Short answer:</strong> return a DeferredResult with its own timeout, complete it from your worker thread with setResult() or setErrorResult(), and use onTimeout() to choose what a timeout returns. On Spring Boot 4.2 with Tomcat and Java 25, 20 concurrent requests that each waited 2 seconds took 4.1 s on 10 blocked Tomcat threads and 2.1 s with DeferredResult. A DeferredResult that nobody completes does not hang: Spring answered 503 Service Unavailable when its timeout passed, and after 30.7 to 30.8 s when it had no timeout of its own. Two of the four code samples first published here did not compile, and three of its claims (a hanging request, onTimeout() unable to set a result, no response when the pool rejects work) failed our tests.
+<strong>Short answer:</strong> return a DeferredResult with its own timeout, complete it from your worker thread with setResult() or setErrorResult(), and use onTimeout() to choose what a timeout returns. On Spring Boot 4.2 with Tomcat and Java 25, 20 concurrent requests that each waited 2 seconds took 4.1 s on 10 blocked Tomcat threads and 2.1 s with DeferredResult. A DeferredResult that nobody completes does not hang: Spring answered 503 Service Unavailable when its timeout passed, and after 30.7 to 30.8 s when it had no timeout of its own.
 </p>
 <p class="site-block-paragraph">
-When a Spring Boot controller method needs to handle long-running operations without blocking the servlet thread, DeferredResult is your tool. Unlike blocking requests that tie up resources for seconds or minutes, a spring boot deferredresult timeout exception handling example shows how to offload work to a background thread pool and let the HTTP request suspend until that work finishes or times out. This approach keeps your servlet container responsive while still returning a response on the original HTTP connection. The challenge is managing timeouts, exceptions, and error callbacks correctly so that clients always receive an answer, whether success or failure.
+When a Spring Boot controller method needs to handle long-running operations without blocking the servlet thread, DeferredResult is your tool. The controller hands the work to a background thread pool and returns at once, and the HTTP request stays suspended until that work finishes or times out. This approach keeps your servlet container responsive while still returning a response on the original HTTP connection. The challenge is managing timeouts, exceptions, and error callbacks correctly so that clients always receive an answer, whether success or failure.
 </p>
 
 <h2>Understanding DeferredResult Basics</h2>
 
 <p class="site-block-paragraph">
-DeferredResult is a Spring MVC abstraction that allows a controller to return a response asynchronously. When you return a DeferredResult from a controller method, Spring immediately releases the servlet thread. Your code runs elsewhere (typically in a thread pool) and calls setResult() or setErrorResult() on the DeferredResult object to complete the HTTP response later. The browser never knows the difference: it sends a request and waits for a response, but the server can use that wait time to process other requests.
+DeferredResult is a Spring MVC abstraction that allows a controller to return a response asynchronously. When you return a DeferredResult from a controller method, Spring immediately releases the servlet thread. Your code runs elsewhere (in our examples, a thread pool) and calls setResult() or setErrorResult() on the DeferredResult object to complete the HTTP response later. The browser never knows the difference: it sends a request and waits for a response, but the server can use that wait time to process other requests.
 </p>
 
 <p class="site-block-paragraph">
@@ -212,7 +212,7 @@ onCompletion on thread http-nio-8080-exec-3
 </code></pre>
 
 <p class="site-block-paragraph">
-This example creates a DeferredResult with a 5-second timeout. The controller returned on one Tomcat thread, the worker called setResult() on a pool thread 2 seconds later, and onCompletion() ran on another Tomcat thread when the response was sent: no Tomcat thread waited in between. onTimeout() would fire if neither setResult() nor setErrorResult() were called within 5 seconds. The version first published here kept the service in the same file and did not compile: it created a TimeoutException without importing it ("cannot find symbol").
+This example creates a DeferredResult with a 5-second timeout. The controller returned on one Tomcat thread, the worker called setResult() on a pool thread 2 seconds later, and onCompletion() ran on another Tomcat thread when the response was sent: no Tomcat thread waited in between. onTimeout() would fire if neither setResult() nor setErrorResult() were called within 5 seconds.
 </p>
 
 <h2>Handling Errors and Exceptions</h2>
@@ -243,7 +243,7 @@ Request exceeded 3 second timeout
 </code></pre>
 
 <p class="site-block-paragraph">
-The version first published here picked a random delay of up to 5 seconds and failed the task only "if (delay &gt; 3500)", a branch no client could ever see, because the 3 second timeout had already answered. Here the delay is a request parameter, so both paths can be tried. If you want HTTP 4xx or 5xx status codes, use a ResponseEntity instead:
+The delay is a request parameter, so both paths can be tried. If you want HTTP 4xx or 5xx status codes, use a ResponseEntity instead:
 </p>
 
 <pre><code class="language-java">package com.example.deferred;
@@ -290,7 +290,7 @@ Timed out after 3 seconds
 </code></pre>
 
 <p class="site-block-paragraph">
-Within the timeout the client gets 200; after it, 503 with our message. The version first published here did not compile (it used DeferredResult without importing it, and passed a lambda where a DeferredResult was expected), and it answered a timeout with 408 Request Timeout. RFC 9110 defines 408 for a client that did not send its complete request in time, which is not what happened; 503 is also what Spring itself sends when a DeferredResult times out.
+Within the timeout the client gets 200; after it, 503 with our message. Do not answer a timeout like this with 408 Request Timeout: RFC 9110 defines 408 for a client that did not send its complete request in time, which is not what happens here; 503 is also what Spring itself sends when a DeferredResult times out.
 </p>
 
 <h2>DeferredResult vs CompletableFuture</h2>
@@ -410,7 +410,7 @@ cpus=2 commonPool parallelism=1
 </code></pre>
 
 <p class="site-block-paragraph">
-Within 5 seconds both endpoints answer; after orTimeout() the first returns the timeout text with 200 and the second 503. The timeout check matters: orTimeout() completes the future with the TimeoutException itself, so the check first published here, <code>throwable.getCause() instanceof TimeoutException</code>, never matched. We ran that check unchanged with 6 seconds of work (/cf-as-published under "How we measured"):
+Within 5 seconds both endpoints answer; after orTimeout() the first returns the timeout text with 200 and the second 503. The timeout check matters: orTimeout() completes the future with the TimeoutException itself, so a check on <code>throwable.getCause() instanceof TimeoutException</code> never matches. We ran that check with 6 seconds of work (/cf-as-published under "How we measured"):
 </p>
 
 <pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/cf-as-published'
@@ -422,7 +422,7 @@ Error: null
 </code></pre>
 
 <p class="site-block-paragraph">
-The client got "Error: null" with status 200. The fixed isTimeout() accepts the exception wrapped or not, and the status endpoint answers 503 instead of the 408 first published here.
+The client got "Error: null" with status 200. The isTimeout() in the controller above accepts the exception wrapped or not.
 </p>
 
 <p class="site-block-paragraph">
@@ -471,7 +471,7 @@ done after 2000ms [200 in 4.005044s]
 </code></pre>
 
 <p class="site-block-paragraph">
-Two finished after 2.0 and 4.0 s, and the third got an HTTP 500 at once (in 7 to 12 ms over four runs), with the RejectedExecutionException in the log. So the client does get an answer, unlike what this article first said. Catch the exception and call setErrorResult() if you want a different status, such as 503.
+Two finished after 2.0 and 4.0 s, and the third got an HTTP 500 at once (in 7 to 12 ms over four runs), with the RejectedExecutionException in the log. So the client does get an answer. Catch the exception and call setErrorResult() if you want a different status, such as 503.
 </p>
 
 <h2>Common Mistakes</h2>
@@ -490,7 +490,7 @@ This happens easily in exception handlers that catch and log but do not set the 
 </p>
 
 <p class="site-block-paragraph">
-Another mistake: assuming onTimeout() runs on the background thread. It runs on a container thread, and it can set the result: the setErrorResult() calls in our onTimeout() handlers are what the clients received above. The version first published here said that a setResult() there would have no effect. What has no effect is the worker's late call, which returned false:
+Another mistake: assuming onTimeout() runs on the background thread. It runs on a container thread, and it can set the result: the setErrorResult() calls in our onTimeout() handlers are what the clients received above. What has no effect is the worker's late call, which returned false:
 </p>
 
 <pre><code class="language-bash">onTimeout on thread http-nio-8080-exec-7
@@ -645,13 +645,13 @@ Always specify a timeout explicitly in your code to avoid surprises in productio
 <h3>Can I use DeferredResult with reactive frameworks like Project Reactor or RxJava?</h3>
 
 <p class="site-block-paragraph">
-Technically yes, but it defeats the purpose. If you are already using a reactive framework, return the Mono or Flux directly from your controller. DeferredResult is designed for traditional thread-per-request architectures. For a comprehensive look at alternatives to DeferredResult, see our article on <a href="/category/spring-alternatives/">Spring alternatives</a>.
+Technically yes, but it defeats the purpose. If you are already using a reactive framework, return the Mono or Flux directly from your controller. DeferredResult is designed for traditional thread-per-request architectures. For more on Spring and its alternatives, see our <a href="/category/spring-alternatives/">Spring Framework articles</a>.
 </p>
 
 <h3>Does onTimeout() prevent the response from being sent?</h3>
 
 <p class="site-block-paragraph">
-No. If nothing sets a result by the time the timeout passes, Spring answers anyway: it raises AsyncRequestTimeoutException, which is handled as a 503 by default (the /no-handler request above). Inside onTimeout() you can call setErrorResult() or setResult() to send something else. The answer first published here, that the request would hang indefinitely, did not hold in our tests.
+No. If nothing sets a result by the time the timeout passes, Spring answers anyway: it raises AsyncRequestTimeoutException, which is handled as a 503 by default (the /no-handler request above). Inside onTimeout() you can call setErrorResult() or setResult() to send something else.
 </p>
 
 <h3>Can I reuse the same DeferredResult object for multiple requests?</h3>
@@ -717,9 +717,10 @@ The first call wins and returns true; the second returns false and changes nothi
 <h3>Is DeferredResult the same as async servlet processing in vanilla Java?</h3>
 
 <p class="site-block-paragraph">
-DeferredResult is Spring's abstraction layer on top of servlet 3.0+ async request handling. Under the hood, Spring calls startAsync() on the servlet request when you return a DeferredResult. Using DeferredResult instead of raw servlet APIs gives you Spring's lifecycle callbacks and error handling, which is usually worth the small abstraction overhead.
+DeferredResult is Spring's abstraction layer on top of servlet 3.0+ async request handling. Internally, Spring calls startAsync() on the servlet request when you return a DeferredResult. Using DeferredResult instead of raw servlet APIs gives you Spring's lifecycle callbacks and error handling.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: Two of the four code samples in the earlier version did not compile, its CompletableFuture timeout check never matched (a timeout came back as "Error: null" with status 200), and it answered timeouts with 408 instead of 503. It also said that a DeferredResult nobody completes hangs, that onTimeout() cannot set a result and that a rejected task gets no response; our tests showed otherwise.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">
 The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, Temurin 25.0.5.1, Spring Boot 4.2.0); the commands are shown with each result. The behavior they show is documented here:

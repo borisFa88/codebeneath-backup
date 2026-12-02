@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Linux Processes and System Calls, Traced With strace | Code Beneath" />
 <meta name="twitter:description" content="Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Processes and System Calls, Traced With strace", "name": "Linux Processes and System Calls, Traced With strace", "description": "Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do.", "url": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Processes and System Calls, Traced With strace", "name": "Linux Processes and System Calls, Traced With strace", "description": "Learn how Linux processes work with this strace tutorial example: trace system calls, follow fork and exec, and see what your code asks the kernel to do.", "url": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Linux Processes and System Calls, Traced With strace", "item": "https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,15 +47,15 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">Linux Processes and System Calls, Traced With strace</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> run strace ./program to print every system call with its arguments and return value. Add -f to follow child processes, -e trace= to keep only the calls you care about, -c for a summary table and -T for the time spent in each call. On current Linux with glibc, fork() shows up as clone and open() as openat, so filter on those names. strace slows a program down a lot: in our test, 20,000 one-byte reads went from under 0.01 seconds to about 1 second.</p>
 <p class="site-block-paragraph">
-Every program on Linux is a series of system calls. When you read a file, write to a socket, or spawn a child process, your code is asking the kernel to do the real work. The operating system intercepts these requests, checks permissions, manages resources, and returns results. A linux strace tutorial example shows you exactly where your program pauses, which syscalls it makes, and how long each one takes. This is not theoretical: strace is a production tool that lets you see the gap between what you think your code does and what it actually tells the kernel to do. Most developers skip this step and wonder why their program hangs, leaks file descriptors, or wastes syscalls on redundant operations.
+When a program on Linux reads a file, writes to a socket, or spawns a child process, it asks the kernel to do the real work through a system call. The kernel checks permissions, manages resources, and returns a result. strace prints those requests as they happen: which syscalls a program makes, with which arguments, what each one returns, and how long it takes. That shows the gap between what you think your code does and what it actually tells the kernel to do.
 </p>
 
 <p class="site-block-paragraph">
-This article walks through a real C program, runs strace on it, and maps each kernel request to what happens inside the kernel. You will see clone (what fork really calls), execve, openat, read, write, and close in action, and you will learn to read strace output fast enough to debug a production issue in minutes, not hours.
+Below we compile a small C program, run strace on it, and go through the trace line by line. You will see clone (what fork really calls), execve, openat, read, write, and close in action, and how the -e, -c, -T and -f options filter the output, summarize it, time each call and follow child processes.
 </p>
 
 <h2>What is strace and Why You Need It</h2>
@@ -65,7 +65,7 @@ strace is a system call tracer. It intercepts all syscalls made by a process and
 </p>
 
 <p class="site-block-paragraph">
-Why is this useful? Because it shows you the truth. Your code might think it is reading from a file, but strace shows you the actual sequence of openat, read and close calls, plus everything the C library does around them. If your program is slow, strace reveals whether it is spending time in user code or blocked in the kernel. If a program crashes mysteriously, strace shows the last few syscalls before death. If you are integrating low-level code, as we discuss in <a href="/nonJava/native-language.html">native language integration</a>, strace is often the fastest way to see what went wrong.
+Why is this useful? Because it shows you the truth. Your code might think it is reading from a file, but strace shows you the actual sequence of openat, read and close calls, plus everything the C library does around them. If your program is slow, strace reveals whether it is spending time in user code or blocked in the kernel. If a program crashes mysteriously, strace shows the last few syscalls before death. If you are integrating low-level code, as we discuss in <a href="/nonJava/native-language.html">native language integration</a>, strace is a quick way to see what went wrong.
 </p>
 
 <h2>A Minimal C Program to Trace</h2>
@@ -132,7 +132,7 @@ The simplest invocation is: strace ./tracetest
 </p>
 
 <p class="site-block-paragraph">
-Every trace in this article was recorded on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, glibc 2.39, strace 6.8). We wrote each trace to a file with -o, so the program's own output did not get mixed into it. The whole trace of tracetest was 41 lines:
+Every trace below was recorded on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, glibc 2.39, strace 6.8). We wrote each trace to a file with -o, so the program's own output did not get mixed into it. The whole trace of tracetest was 41 lines:
 </p>
 
 <pre><code class="language-bash">execve("./tracetest", ["./tracetest"], 0x7ffd01088240 /* 116 vars */) = 0
@@ -370,7 +370,7 @@ Output:
 </code></pre>
 
 <p class="site-block-paragraph">
-Each line now starts with a PID (written to a file with -o, strace prints it plain; on the terminal it shows as [pid 5819]). 5819 is the child. Its first execve fails with ENOENT: execlp() tries each directory in PATH in turn, and echo is not in /usr/local/bin, so the second try, /usr/bin/echo, succeeds. We ran this with PATH=/usr/local/bin:/usr/bin:/bin; with the runner's default PATH the child made 12 failed execve calls before it found echo. Meanwhile the parent (5818) sits in wait4 until the child exits. This is the fork and exec pattern every process on Unix follows.
+Each line now starts with a PID (written to a file with -o, strace prints it plain; on the terminal it shows as [pid 5819]). 5819 is the child. Its first execve fails with ENOENT: execlp() tries each directory in PATH in turn, and echo is not in /usr/local/bin, so the second try, /usr/bin/echo, succeeds. We ran this with PATH=/usr/local/bin:/usr/bin:/bin; with the runner's default PATH the child made 12 failed execve calls before it found echo. Meanwhile the parent (5818) sits in wait4 until the child exits. This is the fork and exec pattern: the parent clones itself, and the child replaces its program with execve.
 </p>
 
 <h2>File Descriptor Tracking: Why It Matters</h2>
@@ -421,7 +421,7 @@ openat(AT_FDCWD, "test.txt", O_RDONLY)  = 12
 </code></pre>
 
 <p class="site-block-paragraph">
-Ten openat calls return fds 3 through 12, and none of them is ever closed. The fds are leaked. A production program that does this will eventually hit the fd limit (often 1024 per process; check yours with ulimit -n) and start failing with "too many open files". <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits and socket leaks</a> covers the soft and hard limits and how to watch the count in /proc.
+Ten openat calls return fds 3 through 12, and none of them is ever closed. The fds are leaked. A production program that does this will eventually hit the fd limit (check yours with ulimit -n) and start failing with "too many open files". <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits and socket leaks</a> covers the soft and hard limits and how to watch the count in /proc.
 </p>
 
 <h2>Digging Deeper: System Call Arguments and Return Codes</h2>
@@ -571,7 +571,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 <h2>FAQ</h2>
 
 <h3>Can I attach strace to a running process?</h3>
-<p>Yes. Use strace -p PID where PID is the process id. The process pauses while strace attaches, then resumes. Use -f if the process has children you want to trace too. This is invaluable for debugging hung or slow production processes.</p>
+<p>Yes. Use strace -p PID where PID is the process id. The process pauses while strace attaches, then resumes. Use -f if the process has children you want to trace too. This is useful for debugging hung or slow production processes.</p>
 
 <h3>Why does strace show errno instead of a regular error?</h3>
 <p>At the syscall level, a failure comes back as a negative error number; the C library turns it into a return value of -1 and stores the number in errno. strace decodes errno for you. For example, EACCES means permission denied (errno 13). ENOENT means file not found (errno 2). The man page errno lists all codes. <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to debug Permission denied and EADDRINUSE</a> walks through two of these failures step by step.</p>
@@ -580,7 +580,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 <p>Use -s SIZE to increase the buffer print size (default 32 bytes). For example, strace -s 256 shows up to 256 bytes of data in write and read calls. Non-printable bytes show as \x hex codes.</p>
 
 <h3>Does strace work on all programs?</h3>
-<p>Almost. You cannot strace the kernel itself or some privileged operations. Some programs with ptrace detection (like debuggers) will refuse to run under strace. Most user programs work fine. You need the same or higher privilege as the target process.</p>
+<p>Almost. You cannot strace the kernel itself or some privileged operations. Some programs with ptrace detection (like debuggers) will refuse to run under strace. You need the same or higher privilege as the target process.</p>
 
 <h3>Why is my program so much slower under strace?</h3>
 <p>Because strace intercepts every syscall. The kernel pauses your process, switches to strace in supervisor mode, reads register state, formats output, writes to a file or terminal, then switches back. This happens for every syscall, so the slowdown depends on how many syscalls the program makes. In our 20,000-read test it went from under 0.01 seconds to about 1 second, more than 100 times slower. For timing, use perf, which has far lower overhead.</p>
@@ -591,7 +591,7 @@ Mistake 4: Misreading fd numbers. fd 0 is stdin, fd 1 is stdout, fd 2 is stderr.
 </p>
 
 <p class="site-block-paragraph">
-strace is a superpower for systems programmers. It shows you the truth about what your code does at the kernel boundary. Once you learn to read the output, debugging syscall issues becomes mechanical. You see every open, read, write, and fork. You spot fd leaks immediately. You find redundant syscalls that can be removed. And when something breaks at the systems level, strace is often the first tool you should reach for. More on Linux internals and security is in our <a href="/category/security/">Security and Linux articles</a>.
+strace shows what your code does at the kernel boundary. Once you can read the output, you see every open, read, write, and fork; a leaked fd shows up as an openat with no close, and buffered I/O as a few large reads instead of one per line. More on Linux internals and security is in our <a href="/category/security/">Security and Linux articles</a>.
 </p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The traces and timings above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, strace 6.8); the commands are shown with each result. The behavior they show is documented here:</p>

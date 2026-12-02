@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="JVM Garbage Collection Explained: G1, ZGC and When to Tune | Code Beneath" />
 <meta name="twitter:description" content="JVM garbage collection explained: learn how G1, ZGC collectors work, when to tune GC settings, and reduce latency spikes in production Java applications." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "JVM Garbage Collection Explained: G1, ZGC and When to Tune", "name": "JVM Garbage Collection Explained: G1, ZGC and When to Tune", "description": "JVM garbage collection explained: learn how G1, ZGC collectors work, when to tune GC settings, and reduce latency spikes in production Java applications.", "url": "https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "JVM Garbage Collection Explained: G1, ZGC and When to Tune", "name": "JVM Garbage Collection Explained: G1, ZGC and When to Tune", "description": "JVM garbage collection explained: learn how G1, ZGC collectors work, when to tune GC settings, and reduce latency spikes in production Java applications.", "url": "https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "JVM Garbage Collection Explained: G1, ZGC and When to Tune", "item": "https://codebeneath.com/nonJava/jvm-garbage-collection-explained.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">JVM Garbage Collection Explained: G1, ZGC and When to Tune</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> the JVM's collectors trade pause time against throughput. We ran the same allocation-heavy program on all four HotSpot collectors in Java 25, with a 512 MB heap on 2 vCPUs. Serial and Parallel stopped it 78 times per run, the longest pause 45 to 87 ms; G1 50 to 52 times, the longest 17 to 21 ms; ZGC 170 to 184 times, but never for more than 4.4 ms. ZGC was also the slowest to finish and Parallel usually the fastest, with G1, the default, in between.</p>
 <p class="site-block-paragraph">
-JVM garbage collection explained comes down to this: the garbage collector finds objects your code no longer uses and reclaims their memory. What makes it complicated is that stopping your application threads to do that work creates latency spikes, and different collectors make different tradeoffs between pause time, throughput, and memory overhead. You can run Java without ever touching a GC flag and be fine for many workloads. But if you ship user-facing code that stalls during garbage collection, or you build backend services that need predictable latency, you need to understand what the collector is actually doing and how to read its logs.
+The JVM's garbage collector finds objects your code no longer uses and reclaims their memory. What makes it complicated is that stopping your application threads to do that work creates latency spikes, and different collectors make different tradeoffs between pause time, throughput, and memory overhead. You can run Java without ever touching a GC flag; the JVM then picks a collector for you. But if you ship user-facing code that stalls during garbage collection, or you build backend services that need predictable latency, you need to understand what the collector is actually doing and how to read its logs.
 </p>
 
 <h2>Four Collectors: Serial, Parallel, G1, and ZGC</h2>
@@ -115,10 +115,6 @@ public class AllocHeavy {
     }
 }
 </code></pre>
-
-<p class="site-block-paragraph">
-An earlier version of this program kept every tenth batch for good. With a 512 MB heap it ran out of memory (java.lang.OutOfMemoryError: Java heap space) after 89,500 of its 100,000 iterations, 17 to 29 seconds in, its last 212 collections ending in back-to-back full collections. The version above finishes in about a second.
-</p>
 
 <p class="site-block-paragraph">
 Compile it, then run it once per collector with the same 512 MB heap, logging every collection and every stop-the-world pause to a file per collector:
@@ -224,7 +220,7 @@ The four time lines are Serial, Parallel, G1 and ZGC, in the order the script ru
 <h2>Pause Time vs. Throughput Tradeoff</h2>
 
 <p class="site-block-paragraph">
-The colored pointer and load barrier strategy ZGC uses adds CPU overhead. Every read of an object reference runs a load barrier check. Our runs show the bill: ZGC was the slowest collector every time (1,214 to 1,359 ms of program time against 983 to 1,157 for G1), and on the EPYC 9V74 runner it used 1.97 to 2.00 s of CPU time against 1.39 to 1.48 s for G1, because its concurrent work ran on the second core. For a batch job that runs once a night, that matters. For a user-facing API that must not stall, the tradeoff is worth it. G1 sits in the middle: no pause longer than 21 ms and no full collection in our runs, at a cost between Parallel's and ZGC's. Our six runs per collector, side by side:
+The colored pointer and load barrier strategy ZGC uses adds CPU overhead. Every read of an object reference runs a load barrier check. Our runs show the bill: ZGC was the slowest collector in all six runs (1,214 to 1,359 ms of program time against 983 to 1,157 for G1), and on the EPYC 9V74 runner it used 1.97 to 2.00 s of CPU time against 1.39 to 1.48 s for G1, because its concurrent work ran on the second core. For a batch job that runs once a night, that matters. For a user-facing API that must not stall, the tradeoff is worth it. G1 sits in the middle: no pause longer than 21 ms and no full collection in our runs, at a cost between Parallel's and ZGC's. Our six runs per collector, side by side:
 </p>
 
 <table style="width:100%; border-collapse:collapse; margin:20px 0;">
@@ -263,7 +259,7 @@ The colored pointer and load barrier strategy ZGC uses adds CPU overhead. Every 
 <h2>Tuning and When You Should (and Should Not)</h2>
 
 <p class="site-block-paragraph">
-Most JVM applications run fine with no explicit GC tuning. The ergonomics (automatic tuning) in modern Java choose heap size based on available cores and RAM. If you have 16 cores and 32 GB available, the JVM sets the maximum heap to 1/4 of RAM by default (8 GB) and, on Java 25, uses G1.
+Without any flags, the ergonomics (automatic tuning) in modern Java choose the collector and the heap size based on available cores and RAM. If you have 16 cores and 32 GB available, the JVM sets the maximum heap to 1/4 of RAM by default (8 GB) and, on Java 25, uses G1.
 </p>
 
 <p class="site-block-paragraph">
@@ -319,13 +315,13 @@ If you see pauses over your SLA (Service Level Agreement), then:
 </p>
 
 <p class="site-block-paragraph">
-Do not tune based on hearsay. Memory in Go, C, C++ and Python is in our <a href="/category/languages/">programming languages articles</a>. Do not add "-XX:+AggressiveHeap" or obscure flags because a blog post from 2008 said to. Most such flags are either broken or make things worse for your specific case.
+Do not tune based on hearsay. Memory in Go, C, C++ and Python is in our <a href="/category/languages/">programming languages articles</a>. Do not add "-XX:+AggressiveHeap" or obscure flags because an old blog post said to.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-Mistake 1: Disabling garbage collection. Some developers think they can call <code>System.gc()</code> explicitly and avoid the JVM's automatic collection. This does not work reliably and usually makes things worse by triggering full GC cycles at the worst times. Let the collector do its job.
+Mistake 1: Disabling garbage collection. Calling <code>System.gc()</code> explicitly does not let you avoid the JVM's automatic collection, and it can trigger a full GC cycle at the worst time. Let the collector do its job.
 </p>
 
 <p class="site-block-paragraph">
@@ -333,7 +329,7 @@ Mistake 2: Setting heap size too high. A 64 GB heap sounds like more is better, 
 </p>
 
 <p class="site-block-paragraph">
-Mistake 3: Ignoring allocation rate. Our test program allocates about 10 million objects of 1 KB in roughly a second, and Serial and Parallel answered with a young collection every 12 to 16 ms. If the allocation rate is the bottleneck, no collector tuning will help. You need to reduce allocations: use object pools, reuse arrays, or switch to lower-level languages if the cost is critical. (See <a href="/nonJava/native-language.html">native C and C++ for modern developers</a> for when that trade-off makes sense, and <a href="/nonJava/pointers-and-memory-c-cpp.html">pointers and memory in C and C++</a> for what managing memory by hand involves.)
+Mistake 3: Ignoring allocation rate. Our test program allocates about 10 million objects of 1 KB in roughly a second, and Serial and Parallel answered with a young collection every 12 to 16 ms. If the allocation rate is the bottleneck, no collector tuning will help. You need to reduce allocations: use object pools, reuse arrays, or switch to lower-level languages if the cost is too high. (See <a href="/nonJava/native-language.html">native C and C++ for modern developers</a> for when that trade-off makes sense, and <a href="/nonJava/pointers-and-memory-c-cpp.html">pointers and memory in C and C++</a> for what managing memory by hand involves.)
 </p>
 
 <p class="site-block-paragraph">
@@ -373,6 +369,7 @@ Builds of OpenJDK such as Temurin, Corretto and Zulu share HotSpot and its colle
 </p>
 
 </article>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The earlier -Xlog commands ended in time,level,tags:uptime, which puts uptime in the output-options field, so the JVM refused to start. The earlier test program also kept every tenth batch for good, and with a 512 MB heap it ran out of memory (java.lang.OutOfMemoryError) after 89,500 of its 100,000 iterations. The program above replaces the oldest long-lived objects instead and finishes in about a second.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on two GitHub Actions Linux runners in November 2026; the machines and versions are listed with the results. The behavior they explain is documented here:</p>
 <ul><li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html">HotSpot GC Tuning Guide (Java 25): Available Collectors</a>: Serial, Parallel, G1 and the Z collector</li><li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html">HotSpot GC Tuning Guide: Ergonomics</a>: G1 on server-class machines (2+ processors, 1792 MB+), Serial otherwise; maximum heap 1/4 of memory</li><li><a href="https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html">HotSpot GC Tuning Guide: Garbage-First (G1)</a>: equally sized regions and the 200 ms MaxGCPauseMillis default</li><li><a href="https://openjdk.org/jeps/248">JEP 248: Make G1 the Default Garbage Collector</a>: Java 9, server configurations</li><li><a href="https://openjdk.org/jeps/523">JEP 523: Make G1 the Default Garbage Collector in All Environments</a>: Java 27</li><li><a href="https://openjdk.org/jeps/333">JEP 333: ZGC (Experimental)</a>: Java 11</li><li><a href="https://openjdk.org/jeps/377">JEP 377: ZGC (Production)</a>: Java 15</li><li><a href="https://openjdk.org/jeps/474">JEP 474: ZGC: Generational Mode by Default</a>: Java 23</li><li><a href="https://openjdk.org/jeps/490">JEP 490: ZGC: Remove the Non-Generational Mode</a>: Java 24</li><li><a href="https://openjdk.org/jeps/307">JEP 307: Parallel Full GC for G1</a>: Java 10</li><li><a href="https://openjdk.org/jeps/379">JEP 379: Shenandoah (Production)</a>: Java 15</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html">The java command: -Xlog</a>: what:output:decorators:output-options, and the default decorators</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/specs/man/jfr.html">The jfr command</a>: jfr view</li></ul>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services | Code Beneath" />
 <meta name="twitter:description" content="Learn golang sync.pool example high throughput garbage collection. Reduce GC pressure, allocations, and latency in production services with runnable code." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services", "name": "Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services", "description": "Learn golang sync.pool example high throughput garbage collection. Reduce GC pressure, allocations, and latency in production services with runnable code.", "url": "https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services", "name": "Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services", "description": "Learn golang sync.pool example high throughput garbage collection. Reduce GC pressure, allocations, and latency in production services with runnable code.", "url": "https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services", "item": "https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Go sync.Pool and Object Reuse: Reducing GC Pressure in High-Throughput Services</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
-<p class="site-block-paragraph"><strong>Short answer:</strong> sync.Pool helps in proportion to what it saves. In our benchmarks a 4 KB buffer taken from a pool cost 45 to 55 ns and no allocation, against 715 to 868 ns and 4,096 bytes for a new one. In a small JSON handler, where the pooled buffer was 2 of 34 allocations per request, the pool cut the bytes allocated by 19% and the garbage collections by 16 to 21%, and requests were 7 to 11% faster in five of six rounds, not the 15 to 30% this article first claimed.</p>
+<p class="site-block-paragraph"><strong>Short answer:</strong> sync.Pool helps in proportion to what it saves. In our benchmarks a 4 KB buffer taken from a pool cost 45 to 55 ns and no allocation, against 715 to 868 ns and 4,096 bytes for a new one. In a small JSON handler, where the pooled buffer was 2 of 34 allocations per request, the pool cut the bytes allocated by 19% and the garbage collections by 16 to 21%, and requests were 7 to 11% faster in five of six rounds.</p>
 <p class="site-block-paragraph">
-A Go service that allocates short-lived objects for every request gives the garbage collector more to do: the more it allocates, the more often a collection runs. sync.Pool lets you reuse allocated objects instead of throwing them away. This article measures what it saves, on a JSON handler and on a plain 4 KB buffer, shows where it helps and where it barely matters, and runs the classic mistakes to show what actually happens. More Go articles are in our <a href="/category/languages/">programming languages section</a>.
+A Go service that allocates short-lived objects for every request gives the garbage collector more to do: the more it allocates, the more often a collection runs. sync.Pool lets you reuse allocated objects instead of throwing them away. Below we measure what it saves, on a JSON handler and on a plain 4 KB buffer, show where it helps and where it barely matters, and run the classic mistakes to see what actually happens. More Go articles are in our <a href="/category/languages/">programming languages section</a>.
 </p>
 
 <h2>The Problem: Allocation Churn in Request Handlers</h2>
@@ -185,7 +185,7 @@ The pool saved 2 of the 34 allocations per request and about 1.5 KB of the 8.2 K
 </p>
 
 <p class="site-block-paragraph">
-The version first published here measured memory as the change in MemStats.Alloc, the live heap at the moment of reading. A collection between the two readings makes that difference meaningless: in our two runs it reported 2,807 KB without the pool and 1,060 KB with it, then 490 KB without and 1,426 KB with. Mallocs and TotalAlloc only grow, so their difference is what was allocated. That version also promised a pooled handler 15 to 30% faster; we measured 7 to 11%.
+The program does not measure memory as the change in MemStats.Alloc: Alloc is the live heap at the moment of reading, and a collection between the two readings makes that difference meaningless. Mallocs and TotalAlloc only grow, so their difference is what was allocated.
 </p>
 
 <h2>A Benchmark With go test</h2>
@@ -307,7 +307,7 @@ A new 4 KB buffer cost 714.7 to 732.7 ns and 4,096 bytes; one from the pool cost
 <h2>Building a Practical Buffer Pool</h2>
 
 <p class="site-block-paragraph">
-The example above showed the pattern, but real services often need multiple pool types. Here is one way to do it, with separate pools for three buffer sizes, for services whose payloads range from kilobytes to megabytes. It compiles and runs as shown and prints "Buffer pool test completed".
+The example above showed the pattern with one pool. Here is one way to pool buffers of different sizes, with a separate pool for each of three size classes, for services whose payloads range from kilobytes to megabytes. It compiles and runs as shown and prints "Buffer pool test completed".
 </p>
 
 <pre><code class="language-go">package main
@@ -474,7 +474,7 @@ result after Put: "Hello"
 </code></pre>
 
 <p class="site-block-paragraph">
-The second Get returned the very object just put back, so savedRef, which the code no longer owns, now reads "Hello World". In one goroutine that is stale data; if another goroutine had got the object, it would be a data race. (Under go run -race the program printed the same two lines and no race report, because only one goroutine touches the buffer.) The version first published here did not compile: Go rejected it with "declared and not used: savedRef", because the buggy function never read the reference it saved.
+The second Get returned the very object just put back, so savedRef, which the code no longer owns, now reads "Hello World". In one goroutine that is stale data; if another goroutine had got the object, it would be a data race. (Under go run -race the program printed the same two lines and no race report, because only one goroutine touches the buffer.)
 </p>
 
 <p class="site-block-paragraph">
@@ -494,7 +494,7 @@ When the pooled object is a small part of what each request allocates, the pool 
 <h2>Pooling Structs, Not Just Buffers</h2>
 
 <p class="site-block-paragraph">
-Pools work for any object type. Here is an example pooling custom structs, which is common in request parsing pipelines.
+Pools work for any object type. Here is an example that pools a custom struct holding parsed request data.
 </p>
 
 <pre><code class="language-go">package main
@@ -625,10 +625,6 @@ From the go test benchmarks above, three runs each on the two runners (Intel Xeo
 </tbody>
 </table>
 
-<p class="site-block-paragraph">
-The version first published here had a table of throughput gains (15 to 40%) and GC pause reductions (50 to 95%) for four strategies, including a ring buffer it never showed. None of those numbers came from a measurement, so they are gone.
-</p>
-
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
@@ -649,13 +645,13 @@ gc 2 @0.007s 3%: 0.018+0.26+0.015 ms clock, 0.037+0.078/0.17/0.025+0.031 ms cpu,
 </code></pre>
 
 <p class="site-block-paragraph">
-With gctrace=1 the runtime writes one line per collection to standard error, which is why 2&gt;&amp;1 sends it into the pipe. The command first published here had 2&gt;&gt;&amp;1, which bash rejects ("syntax error near unexpected token `&amp;'"), and grep gc would also match any other line containing those two letters, so the pattern above is anchored. Our poolbench made 646 collections in one run and 648 in the other. Reading gc 2: the second collection, 0.007 s after the start; 3% of the time since the start went to GC; the heap was 3 MB when it started, 3 MB when it ended and 0 MB live after it; the goal was 4 MB, and 2 Ps ran Go code. A line that ends in (forced) came from a runtime.GC() call, like the one before each round of the program. Run your program with and without the pool and compare the number of lines.
+With gctrace=1 the runtime writes one line per collection to standard error, which is why 2&gt;&amp;1 sends it into the pipe. The pattern is anchored because a plain grep gc would also match any other line containing those two letters. Our poolbench made 646 collections in one run and 648 in the other. Reading gc 2: the second collection, 0.007 s after the start; 3% of the time since the start went to GC; the heap was 3 MB when it started, 3 MB when it ended and 0 MB live after it; the goal was 4 MB, and 2 Ps ran Go code. A line that ends in (forced) came from a runtime.GC() call, like the one before each round of the program. Run your program with and without the pool and compare the number of lines.
 </p>
 
 <h2>Integration with Goroutine Pools</h2>
 
 <p class="site-block-paragraph">
-A worker pool of goroutines (see <a href="/nonJava/goroutines-vs-os-threads.html">goroutines vs OS threads</a> for what each one costs) can share one sync.Pool: each worker gets a buffer, uses it and puts it back. The version first published here put that Put in a defer inside the worker's loop. A deferred call runs when the function returns, not at the end of the iteration, so the program below runs the worker both ways and counts how many buffers the pool's New had to create:
+A worker pool of goroutines (see <a href="/nonJava/goroutines-vs-os-threads.html">goroutines vs OS threads</a> for what each one costs) can share one sync.Pool: each worker gets a buffer, uses it and puts it back. Where the Put goes matters. A deferred call runs when the function returns, not at the end of the iteration, so a defer inside the worker's loop gives nothing back until the worker returns. The program below runs the worker both ways and counts how many buffers the pool's New had to create:
 </p>
 
 <pre><code class="language-go">package main
@@ -738,7 +734,7 @@ Put in every iteration: 100000 items,      2 buffers created
 </code></pre>
 
 <p class="site-block-paragraph">
-With the defer, the pool got nothing back until a worker returned, so almost every item needed a new buffer (99,999 of 100,000 in one run, 99,997 in the other), and every one of them stayed referenced until the workers finished. With Put at the end of each iteration, 2 buffers served all 100,000 items. The published program printed "Done" with its 20 items and gave no hint of this. It also never called Reset, so a reused buffer would still have held the previous item's text.
+With the defer, the pool got nothing back until a worker returned, so almost every item needed a new buffer (99,999 of 100,000 in one run, 99,997 in the other), and every one of them stayed referenced until the workers finished. With Put at the end of each iteration, 2 buffers served all 100,000 items. The defer version also never calls Reset, so a reused buffer would still hold the previous item's text.
 </p>
 
 <h2>FAQ</h2>
@@ -779,7 +775,7 @@ first Get returned b: true, second Get returned b: true
 </code></pre>
 
 <p class="site-block-paragraph">
-Both Gets returned the same buffer. The best practice is to never Put an object unless you extracted it from the same pool with Get.
+Both Gets returned the same buffer. So Put an object back only once, and only into the pool you got it from with Get.
 </p>
 
 <h3>Can I use sync.Pool as a persistent cache?</h3>
@@ -791,7 +787,7 @@ No. Any item in the pool may be removed at any time without notification: at eac
 <h3>How large should a pooled object be to justify the complexity?</h3>
 
 <p class="site-block-paragraph">
-Neither the Go documentation nor our tests give a threshold, and the numbers first published here (256 bytes, 1 KB, 1,000 or 10,000 allocations per second) had no source. What we measured: a pooled 4 KB buffer cost 44.58 to 55.28 ns against 714.7 to 867.5 ns for a new one, and a pooled buffer in a handler that allocates 34 times per request saved 2 allocations and 7 to 11% of the time in most rounds. Benchmark your own handler with -benchmem, with and without the pool, and keep the pool if the numbers move.
+Neither the Go documentation nor our tests give a threshold. What we measured: a pooled 4 KB buffer cost 44.58 to 55.28 ns against 714.7 to 867.5 ns for a new one, and a pooled buffer in a handler that allocates 34 times per request saved 2 allocations and 7 to 11% of the time in most rounds. Benchmark your own handler with -benchmem, with and without the pool, and keep the pool if the numbers move.
 </p>
 
 <h3>Does sync.Pool work with slices?</h3>
@@ -800,6 +796,7 @@ Neither the Go documentation nor our tests give a threshold, and the numbers fir
 Yes, but store a pointer to the slice, not the slice itself. A slice value put into a sync.Pool is copied into an interface, and that costs an allocation on every Put (staticcheck reports it as SA6002). The last benchmark above measures it: a bare []byte cost 1 allocation of 24 bytes per Get and Put, 27.74 to 35.43 ns; a *[]byte cost none, 14.19 to 16.13 ns. Resetting is not the problem: s = s[:0] empties a slice and keeps its capacity. A *bytes.Buffer, which wraps a byte slice, is already a pointer.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: the earlier version measured memory as the change in MemStats.Alloc, which a collection in between makes meaningless. The gains it promised (a pooled handler 15 to 30% faster, where we measured 7 to 11%, plus 15 to 40% more throughput and 50 to 95% shorter GC pauses) and its size thresholds came from no measurement. Its stale-reference example did not compile ("declared and not used: savedRef"), its gctrace command used 2&gt;&gt;&amp;1, which bash rejects, and its worker pool deferred Put inside the loop, so the pool got nothing back until a worker returned.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, Intel Xeon Platinum 8573C and AMD EPYC 7763, Go 1.27.4); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://pkg.go.dev/sync#Pool">Go sync.Pool documentation (source: sync/pool.go)</a>: safe for concurrent use; items may be removed at any time; per-P caches, stealing and the victim cache</li><li><a href="https://pkg.go.dev/runtime#MemStats">Go runtime.MemStats (source: runtime/mstats.go)</a>: Mallocs and TotalAlloc are cumulative; Alloc is the live heap</li><li><a href="https://pkg.go.dev/runtime#hdr-Environment_Variables">Go runtime environment variables (source: runtime/extern.go)</a>: the gctrace line, field by field, and (forced)</li><li><a href="https://staticcheck.dev/docs/checks/#SA6002">staticcheck SA6002</a>: storing non-pointer values in sync.Pool allocates memory</li></ul>

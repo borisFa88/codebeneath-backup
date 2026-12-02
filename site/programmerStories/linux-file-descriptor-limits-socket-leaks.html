@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath" />
 <meta name="twitter:description" content="Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "description": "Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "description": "Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "item": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,13 +47,13 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
 <strong>Short answer:</strong> "too many open files" is EMFILE: the process reached its RLIMIT_NOFILE soft limit. We leaked TCP connections from a Go program on Linux. With the soft and hard limit both at 1024, connection 1017 failed with "socket: too many open files". With only the soft limit at 1024, Go raised it to 65535 by itself and all 3000 connections succeeded. Closing each connection kept the program at 9 descriptors. Set the limit where the process starts (LimitNOFILE= in systemd, docker run --ulimit), and find leaks by counting /proc/[PID]/fd. The system-wide limit, fs.file-max, was 9223372036854775807 on our runner.
 </p>
 <p class="site-block-paragraph">
-You deploy a service, it runs fine for hours, then crashes with "too many open files." One cause is a file descriptor leak, such as sockets that are opened and never closed; another is a limit set lower than the load needs. Understanding the two-tier limit system (per-process and system-wide), how to detect leaks, and how to configure both layers properly is essential for any engineer running network services. This article runs the code and commands on Linux and shows what they printed, so you can diagnose and fix descriptor exhaustion in production.
+You deploy a service, it runs fine for hours, then crashes with "too many open files." One cause is a file descriptor leak, such as sockets that are opened and never closed; another is a limit set lower than the load needs. Below, a Go program leaks sockets on purpose until it hits its per-process limit. We watch the leak from outside, check the system-wide limit, and set the per-process limits with ulimit, systemd and Docker, each with what it printed on our Linux runners.
 </p>
 
 <h2>Understanding Linux File Descriptors and the ulimit System</h2>
@@ -111,7 +111,7 @@ DefaultLimitNOFILESoft=65536
 </code></pre>
 
 <p class="site-block-paragraph">
-The shell had 65536 for both limits. The 1024 soft limit you often meet is systemd's documented default, DefaultLimitNOFILE=1024:524288 (soft:hard); this runner's systemd was set to 65536. The kernel sizes its own default file-max from memory (its source says not to use more than 10% of memory for files), but on this runner file-max was 9223372036854775807, the largest signed 64-bit number, so only the per-process limits mattered. The version first published here said file-max is usually "80% of your RAM in KB divided by 10", about 1.3 million on 16 GB; that formula has no source.
+The shell had 65536 for both limits. systemd's documented default is DefaultLimitNOFILE=1024:524288 (soft:hard), a soft limit of 1024; this runner's systemd was set to 65536. The kernel sizes its own default file-max from memory (its source says not to use more than 10% of memory for files), but on this runner file-max was 9223372036854775807, the largest signed 64-bit number, so only the per-process limits mattered.
 </p>
 
 <h2>Detect File Descriptor Socket Leaks Through Monitoring</h2>
@@ -263,10 +263,6 @@ Go has raised the soft limit by itself since Go 1.19, in every program that impo
 $ grep 'open files' /proc/3960/limits
 Max open files            65535                65536                files
 </code></pre>
-
-<p class="site-block-paragraph">
-The program first published here did not compile ("declared and not used: conn"), and it promised a failure at 1024 that, in Go, only comes when the hard limit is 1024 too.
-</p>
 
 <h3>Watching the leak from outside</h3>
 
@@ -430,7 +426,7 @@ LimitNOFILE=65536
 </code></pre>
 
 <p class="site-block-paragraph">
-systemd has no LimitNOFILEHard= setting, which the version first published here used. We tried both with systemd-run -p, which starts a command as a temporary service with the given setting:
+systemd has no LimitNOFILEHard= setting. We tried both with systemd-run -p, which starts a command as a temporary service with the given setting:
 </p>
 
 <pre><code class="language-bash">$ sudo systemd-run --pipe --wait -p LimitNOFILE=65536 -p LimitNOFILEHard=65536 sh -c 'ulimit -Sn; ulimit -Hn'
@@ -501,7 +497,7 @@ cat /proc/sys/fs/file-nr
 </code></pre>
 
 <p class="site-block-paragraph">
-On our runner they read 9223372036854775807, and 2703 0 9223372036854775807 while the leak above held 500 sockets: the system-wide limit was out of reach. The example values first published here (2048 128 262144) were invented. If allocated is close to the maximum on your system, raise file-max, after checking that the new value is higher than the current one (on our runner, the 2097152 below would have lowered it):
+On our runner they read 9223372036854775807, and 2703 0 9223372036854775807 while the leak above held 500 sockets: the system-wide limit was out of reach. If allocated is close to the maximum on your system, raise file-max, after checking that the new value is higher than the current one (on our runner, the 2097152 below would have lowered it):
 </p>
 
 <pre><code class="language-bash">
@@ -593,7 +589,7 @@ Top 10 open FD types:
 </code></pre>
 
 <p class="site-block-paragraph">
-The 500 leaked sockets show as one line. The version first published here grouped by the whole readlink target, and each socket has its own inode number, so on the same process it printed one line per socket:
+The 500 leaked sockets show as one line. Without the sed step, the script groups by the whole readlink target, and since each socket has its own inode number, the same process gives one line per socket:
 </p>
 
 <pre><code class="language-bash">Open FDs: 508
@@ -608,7 +604,7 @@ Top 10 open FD types:
 </code></pre>
 
 <p class="site-block-paragraph">
-The fixed version changes one line: sed drops the inode number before counting.
+That is why the script runs sed to drop the inode number before counting.
 </p>
 
 <h2>Common Mistakes</h2>
@@ -723,6 +719,7 @@ $ docker run --rm --ulimit nofile=2048:4096 alpine sh -c 'ulimit -Sn; ulimit -Hn
 <p class="site-block-paragraph">
 Check the limit inside your own containers with ulimit -n. More on Linux internals in our <a href="/category/security/">Security and Linux articles</a>.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The socket leak program in the earlier version did not compile ("declared and not used: conn") and promised a failure at a soft limit of 1024, which in Go only comes when the hard limit is 1024 too. Its systemd example used LimitNOFILEHard=, a setting systemd does not have, its monitoring script printed one line per leaked socket, its file-max formula ("80% of your RAM in KB divided by 10") had no source, and its file-nr example values were invented.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">
 The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, systemd 255, Docker; AMD EPYC 9V74 and 9V45 machines), with each command shown next to what it printed. The behavior they show is documented here:

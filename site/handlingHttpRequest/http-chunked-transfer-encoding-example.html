@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice | Code Beneath" />
 <meta name="twitter:description" content="HTTP transfer encoding chunked example implementation: send streaming responses without Content-Length. Working code in Go and Python with manual chunk writes." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice", "name": "HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice", "description": "HTTP transfer encoding chunked example implementation: send streaming responses without Content-Length. Working code in Go and Python with manual chunk writes.", "url": "https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice", "name": "HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice", "description": "HTTP transfer encoding chunked example implementation: send streaming responses without Content-Length. Working code in Go and Python with manual chunk writes.", "url": "https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice", "item": "https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> With Transfer-Encoding: chunked, each piece of an HTTP/1.1 body is sent as its size in hex, CRLF, the bytes and another CRLF, and a chunk of size 0 ends the body (RFC 9112, section 7.1). In our test the Go server below sent seven chunks 500 ms apart and the client read each one as it arrived, the end of the body 3,505 ms after the headers. curl -v hides the chunk sizes; curl --raw shows them. A chunk that declares more bytes than it carries breaks the stream: curl took the terminator as data and failed with error 18. HTTP/2 does not use chunked encoding at all.</p>
 <p class="site-block-paragraph">
-When you need to send an HTTP response but do not know the total size in advance, the chunked transfer encoding is your tool. Instead of buffering everything or setting Content-Length, you declare Transfer-Encoding: chunked and send data in discrete chunks. This is how an HTTP/1.1 server streams a body it is still producing, such as a log tail or the output of a long computation. An HTTP transfer encoding chunked example implementation shows the real wire format: chunk size in hex, the data, a CRLF pair, repeat, then a final zero-sized chunk with optional trailers. This article walks through working code that does exactly this, why size selection matters, and the mistakes that break the stream.
+When you need to send an HTTP response but do not know the total size in advance, the chunked transfer encoding is your tool. Instead of buffering everything or setting Content-Length, you declare Transfer-Encoding: chunked and send data in discrete chunks. This is how an HTTP/1.1 server streams a body it is still producing, such as a log tail or the output of a long computation. On the wire, each chunk is its size in hex, a CRLF pair, the data and another CRLF pair, and a final zero-sized chunk with optional trailers ends the body. Below are a Go server and a Python server that write those chunks by hand, the bytes they sent, how to choose a chunk size, and the mistakes that break the stream.
 </p>
 
 <h2>Why Chunked Transfer Encoding</h2>
@@ -61,7 +61,7 @@ In HTTP/1.1, a response must tell the client how many bytes are coming. You eith
 </p>
 
 <p class="site-block-paragraph">
-This is critical for:
+Use it for:
 </p>
 
 <ul>
@@ -73,13 +73,13 @@ This is critical for:
 </ul>
 
 <p class="site-block-paragraph">
-The HTTP/1.1 spec defines the wire format precisely in <a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1">RFC 9112, section 7.1</a> (RFC 9112 obsoletes RFC 7230, which older articles cite). You send each chunk as: a line with the chunk size in hexadecimal, a CRLF pair (carriage return, line feed: "\r\n"), the chunk data itself, another CRLF pair, and repeat. The stream ends with a chunk of size 0 followed by optional trailer headers and a final CRLF.
+The HTTP/1.1 spec defines the wire format precisely in <a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1">RFC 9112, section 7.1</a> (RFC 9112 obsoletes RFC 7230). You send each chunk as: a line with the chunk size in hexadecimal, a CRLF pair (carriage return, line feed: "\r\n"), the chunk data itself, another CRLF pair, and repeat. The stream ends with a chunk of size 0 followed by optional trailer headers and a final CRLF.
 </p>
 
 <h2>The Wire Format in Detail</h2>
 
 <p class="site-block-paragraph">
-Let me show you exactly what travels over the socket:
+Here is exactly what travels over the socket:
 </p>
 
 <pre><code class="language-bash">5\r\n
@@ -184,16 +184,7 @@ func handleConnection(conn net.Conn) {
 </code></pre>
 
 <p class="site-block-paragraph">
-The version first published here did not compile. It read the request line into a variable and never used it, and Go refuses that:
-</p>
-
-<pre><code class="language-bash">$ go run main.go
-# command-line-arguments
-./main.go:33:2: declared and not used: line
-</code></pre>
-
-<p class="site-block-paragraph">
-The code above discards that value instead; nothing else changed. We ran it on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Go 1.27.4, Python 3.12.3, curl 8.5.0). curl -v prints the response headers and the body it put back together, but no chunk sizes (output trimmed to the request, the response and the body):
+We ran it on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Go 1.27.4, Python 3.12.3, curl 8.5.0). curl -v prints the response headers and the body it put back together, but no chunk sizes (output trimmed to the request, the response and the body):
 </p>
 
 <pre><code class="language-bash">$ curl -v http://localhost:8080
@@ -371,7 +362,7 @@ The lines came 500 ms apart, as the server sleeps between them. Look at the read
 <h2>Chunk Size Selection</h2>
 
 <p class="site-block-paragraph">
-How big should each chunk be? There is no magic number. Common strategies:
+How big should each chunk be? There is no magic number. Ways to choose a chunk size:
 </p>
 
 <table style="width:100%; border-collapse: collapse;">
@@ -387,7 +378,7 @@ How big should each chunk be? There is no magic number. Common strategies:
 </tr>
 <tr style="border: 1px solid #ccc;">
 <td style="border: 1px solid #ccc; padding: 8px;">Fixed size</td>
-<td style="border: 1px solid #ccc; padding: 8px;">4KB, 8KB, 64KB</td>
+<td style="border: 1px solid #ccc; padding: 8px;">The read buffer's size</td>
 <td style="border: 1px solid #ccc; padding: 8px;">File streaming, general-purpose</td>
 </tr>
 <tr style="border: 1px solid #ccc;">
@@ -397,13 +388,13 @@ How big should each chunk be? There is no magic number. Common strategies:
 </tr>
 <tr style="border: 1px solid #ccc;">
 <td style="border: 1px solid #ccc; padding: 8px;">Flush on timeout</td>
-<td style="border: 1px solid #ccc; padding: 8px;">Buffered + 100ms</td>
+<td style="border: 1px solid #ccc; padding: 8px;">Whatever is buffered when a timer fires</td>
 <td style="border: 1px solid #ccc; padding: 8px;">Interactive streams (avoid latency)</td>
 </tr>
 </table>
 
 <p class="site-block-paragraph">
-Smaller chunks mean lower latency (client sees data sooner) but more overhead (more CRLF pairs, more writes). Larger chunks mean better throughput but higher latency. For interactive streams, prefer smaller chunks or flush on timeout. Each chunk also costs its size line and two CRLFs: in the Go example, the one-byte chunk holding a space took 6 bytes on the wire (<code>1\r\n \r\n</code>).
+Smaller chunks mean lower latency (client sees data sooner) but more overhead (more CRLF pairs, more writes). Larger chunks mean less of that overhead but higher latency. For interactive streams, prefer smaller chunks or flush on timeout. Each chunk also costs its size line and two CRLFs: in the Go example, the one-byte chunk holding a space took 6 bytes on the wire (<code>1\r\n \r\n</code>).
 </p>
 
 <h2>Common Mistakes</h2>
@@ -429,7 +420,7 @@ Send Transfer-Encoding: chunked or Content-Length, never both: RFC 9112 says a s
 <h3>Forgetting the terminating zero chunk</h3>
 
 <p class="site-block-paragraph">
-The client waits for "0\r\n\r\n" to know the response is complete. Without it, the client keeps waiting while the connection stays open, and if the server closes instead, the body is incomplete: in the FAQ test below, curl failed with error 18 when that happened. Always send it, even if you send nothing else.
+The client waits for "0\r\n\r\n" to know the response is complete. Without it, the client keeps waiting while the connection stays open, and if the server closes instead, the body is incomplete: in the FAQ test below, curl failed with error 18 when that happened. Send it even if you send nothing else.
 </p>
 
 <h3>Sending non-hex chunk sizes</h3>
@@ -537,7 +528,7 @@ $ od -c body.bin
 0000012
 </code></pre>
 
-<p>curl took Hello, its CRLF and the <code>0\r\n</code> of the terminator as the 10 bytes of data, waited for the next size line until the server closed the connection 2 seconds later, and failed with error 18. Always send exactly the number of bytes you declare.</p>
+<p>curl took Hello, its CRLF and the <code>0\r\n</code> of the terminator as the 10 bytes of data, waited for the next size line until the server closed the connection 2 seconds later, and failed with error 18. Send exactly the number of bytes you declare.</p>
 
 <h3>Can I send chunks in different orders or out of sequence?</h3>
 
@@ -554,6 +545,7 @@ $ od -c body.bin
 <h3>Should I compress chunked responses?</h3>
 
 <p>Yes. You can send Transfer-Encoding: chunked and Content-Encoding: gzip together. Write your data to a gzip compressor, then chunk the compressed output.</p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The Go server first published here did not compile: it read the request line into a variable it never used, which Go refuses.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, Python 3.12.3, curl 8.5.0); the commands are shown with each result. The rules they follow are documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1">RFC 9112: HTTP/1.1, sections 6.2, 6.3 and 7.1</a>: chunk-size = 1*HEXDIG, large hex numerals, Transfer-Encoding overrides Content-Length, obsoletes RFC 7230</li><li><a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.2.2">RFC 9113: HTTP/2, sections 6.1 and 8.2.2</a>: DATA frames; Transfer-Encoding is a connection-specific header field</li><li><a href="https://pkg.go.dev/net/http#ResponseWriter">Go net/http: ResponseWriter (comment in server.go)</a>: chunking mode, or a computed Content-Length</li><li><a href="https://curl.se/docs/manpage.html#--raw">curl man page: --raw and -N, --no-buffer</a>: raw transfer encodings; output buffering</li></ul>

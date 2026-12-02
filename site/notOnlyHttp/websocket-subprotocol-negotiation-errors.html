@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors | Code Beneath" />
 <meta name="twitter:description" content="WebSocket sec-websocket-protocol subprotocol negotiation example: propose, select, validate, and handle mismatch errors correctly in Go and Python." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors", "name": "WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors", "description": "WebSocket sec-websocket-protocol subprotocol negotiation example: propose, select, validate, and handle mismatch errors correctly in Go and Python.", "url": "https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors", "name": "WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors", "description": "WebSocket sec-websocket-protocol subprotocol negotiation example: propose, select, validate, and handle mismatch errors correctly in Go and Python.", "url": "https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors", "item": "https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,10 +47,10 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">WebSocket Subprotocols and Sec-WebSocket-Protocol: Negotiation and Errors</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> the client offers subprotocols in the Sec-WebSocket-Protocol request header, and the server answers with one of them in the same header, or with none. We ran it in Go (gorilla/websocket v1.5.3) and Python (websockets 17.4). Both servers picked a subprotocol that both sides listed, and both refused a client with nothing in common, with HTTP 400. When a server named a subprotocol the client never offered, the websockets client refused the handshake (NegotiationError), but gorilla's client accepted it: in Go, check <code>conn.Subprotocol()</code> yourself.</p>
-<p class="site-block-paragraph">The WebSocket protocol allows client and server to agree on a subprotocol before data exchange begins. This negotiation happens via the Sec-WebSocket-Protocol header during the initial HTTP upgrade. If the two sides never agree on one, a client can expect a specific format (like JSON-RPC) while the server sends something else. This article runs a WebSocket Sec-WebSocket-Protocol subprotocol negotiation example in Go and Python, with code that proposes subprotocols, validates them, detects mismatches, and implements fallback strategies. Understanding this mechanism prevents silent protocol violations and broken integrations.</p>
+<p class="site-block-paragraph">The WebSocket protocol allows client and server to agree on a subprotocol before data exchange begins. This negotiation happens via the Sec-WebSocket-Protocol header during the initial HTTP upgrade. If the two sides never agree on one, a client can expect a specific format (like JSON-RPC) while the server sends something else. Below are Go and Python programs that propose subprotocols, select one and detect a mismatch, and a Go helper that falls back to a shorter list, each with the output it printed.</p>
 
 <h2>What Subprotocols Are and Why They Matter</h2>
 
@@ -210,7 +210,7 @@ $ cat server.log
 
 <p class="site-block-paragraph">The server chose json.rpc and chat from what each client offered. It refused the client that offered only mqtt with 400 Bad Request, before any WebSocket existed, and accepted a client that offered nothing, with no subprotocol; a server that requires one should refuse that client too. The first line of the server log is the curl request above.</p>
 
-<p class="site-block-paragraph">The version first published here worked against its own client (the server selected json.rpc), but it chose the subprotocol by writing the shared Upgrader's Subprotocols field inside the handler, so concurrent requests all wrote the same variable, and its client only ran after editing main(). Giving the Upgrader the server's list once, as above, lets gorilla do the selection.</p>
+<p class="site-block-paragraph">Give the Upgrader the server's list once, as above, and let gorilla do the selection. Do not write the shared Upgrader's Subprotocols field inside the handler: concurrent requests would all write the same variable.</p>
 
 <h2>Python Implementation: Client and Server with Error Handling</h2>
 
@@ -293,7 +293,7 @@ offered ["json.rpc" "chat"]: server chose "mqtt", which we never offered; closin
 
 <p class="site-block-paragraph">gorilla/websocket v1.5.3 completed that handshake without an error: its Dialer copies the server's Sec-WebSocket-Protocol header into <code>conn.Subprotocol()</code> without comparing it with what it offered. The check in our dial function is what caught it. With websockets, the library does that check; with gorilla, your code has to.</p>
 
-<p class="site-block-paragraph">The Python version first published here did not run with websockets 17.4. Its handler took (websocket, path), and the server failed with "TypeError: server_handler() missing 1 required positional argument: 'path'"; its client printed "Server selected: None" and then "received 1011 (internal error)". It also tried to choose the subprotocol by setting websocket.subprotocol inside the handler; the library chooses from the subprotocols argument of serve (or a select_subprotocol function you pass it), as above.</p>
+<p class="site-block-paragraph">In websockets 17.4 the handler takes one argument, the connection. A handler written as (websocket, path) fails with "TypeError: server_handler() missing 1 required positional argument: 'path'", and in our run the client got "received 1011 (internal error)". Setting websocket.subprotocol inside the handler does not choose the subprotocol either: the library chooses from the subprotocols argument of serve (or a select_subprotocol function you pass it), as above.</p>
 
 <h2>Handling Subprotocol Mismatches and Fallback Strategies</h2>
 
@@ -303,7 +303,7 @@ offered ["json.rpc" "chat"]: server chose "mqtt", which we never offered; closin
 
 <p class="site-block-paragraph"><strong>No agreement at all:</strong> The server supports none of the offered subprotocols. Under RFC 6455 it sends no Sec-WebSocket-Protocol header and the connection opens without one; a server that requires a subprotocol refuses the upgrade instead, as websockets and our Go server did with 400 Bad Request. Fallback: try again with a broader list, or proceed without a subprotocol if the application permits.</p>
 
-<p class="site-block-paragraph"><strong>Client proposes nothing:</strong> If the client sends no Sec-WebSocket-Protocol header, the server can either proceed without a subprotocol or reject the connection. Always be explicit: if your application requires a subprotocol, the server should reject any request without proposals.</p>
+<p class="site-block-paragraph"><strong>Client proposes nothing:</strong> If the client sends no Sec-WebSocket-Protocol header, the server can either proceed without a subprotocol or reject the connection. Be explicit: if your application requires a subprotocol, the server should reject any request without proposals.</p>
 
 <p class="site-block-paragraph">Here is a Go helper function that implements a retry loop with fallback:</p>
 
@@ -398,7 +398,7 @@ func main() {
 }
 </code></pre>
 
-<p class="site-block-paragraph">Run against the Go server first published in this article, it connected on the first try:</p>
+<p class="site-block-paragraph">Run against a gorilla server that supports json.rpc, it connected on the first try:</p>
 
 <pre><code class="language-bash">Trying with subprotocols: [json.rpc chat mqtt]
 Connected with subprotocol: json.rpc
@@ -407,11 +407,11 @@ Final connection: subprotocol=json.rpc
 
 <h2>Common Mistakes</h2>
 
-<p class="site-block-paragraph"><strong>Ignoring the Sec-WebSocket-Protocol header:</strong> If neither side sets or checks a subprotocol, nothing stops a client and server from disagreeing on message format. Always explicitly state subprotocols if your application has protocol requirements.</p>
+<p class="site-block-paragraph"><strong>Ignoring the Sec-WebSocket-Protocol header:</strong> If neither side sets or checks a subprotocol, nothing stops a client and server from disagreeing on message format. State subprotocols explicitly if your application has protocol requirements.</p>
 
 <p class="site-block-paragraph"><strong>Server echoing an unproposed subprotocol:</strong> If the server names one that is not in the client's list, a conforming client fails the connection (websockets raised NegotiationError in our test). Ensure server logic never invents a subprotocol; it must choose from the client's list or send nothing.</p>
 
-<p class="site-block-paragraph"><strong>Not validating on the client after connect:</strong> websockets does it for you; gorilla/websocket v1.5.3 did not. Always check that the selected subprotocol matches what you proposed. Do not assume the handshake succeeded correctly.</p>
+<p class="site-block-paragraph"><strong>Not validating on the client after connect:</strong> websockets does it for you; gorilla/websocket v1.5.3 did not. Check that the selected subprotocol matches what you proposed. Do not assume the handshake succeeded correctly.</p>
 
 <p class="site-block-paragraph"><strong>Spelling and case:</strong> gorilla/websocket compares names as exact strings (<code>clientProtocol == serverProtocol</code>), so "Chat" does not match "chat". Be consistent and document your subprotocol names clearly.</p>
 
@@ -429,7 +429,7 @@ Final connection: subprotocol=json.rpc
 
 <h3>Can the server propose subprotocols?</h3>
 
-<p class="site-block-paragraph">No. Only the client proposes. The server responds by selecting one from the client's list or not responding with a subprotocol header. This asymmetry ensures clarity: the client always knows what it is asking for.</p>
+<p class="site-block-paragraph">No. Only the client proposes. The server responds by selecting one from the client's list or not responding with a subprotocol header. This asymmetry keeps it clear: the client knows what it asked for.</p>
 
 <h3>What close code should I use if subprotocol negotiation fails?</h3>
 
@@ -443,7 +443,8 @@ Final connection: subprotocol=json.rpc
 
 <p class="site-block-paragraph">No. Subprotocols define the high-level protocol (e.g., MQTT, JSON-RPC, WAMP). Message types are a concept within a protocol (e.g., a JSON-RPC message has a "method" field). A subprotocol is negotiated once; message types are determined by the content of each message.</p>
 
-<p class="site-block-paragraph">For how WebSocket differs from plain HTTP, see our <a href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP article</a>. The handshake itself is an HTTP/1.1 request; for what the Connection header does in ordinary HTTP, see <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a>. Understanding how subprotocol negotiation fits into the broader <a href="/category/not-only-http/">WebSocket ecosystem</a> helps you design robust, interoperable applications.</p>
+<p class="site-block-paragraph">For how WebSocket differs from plain HTTP, see our <a href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP article</a>. The handshake itself is an HTTP/1.1 request; for what the Connection header does in ordinary HTTP, see <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a>. More on sockets and WebSocket is in our <a href="/category/not-only-http/">sockets and file transfer articles</a>.</p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The Go server first published here chose the subprotocol by writing the shared Upgrader's Subprotocols field inside the handler, so concurrent requests wrote the same variable. The Python example did not run with websockets 17.4: its handler took (websocket, path), and it set websocket.subprotocol in the handler, which does not choose the subprotocol.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own run on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, Go 1.27.4 with gorilla/websocket v1.5.3, Python 3.12 with websockets 17.4), with each command shown next to what it printed. The behavior they show is documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455: The WebSocket Protocol</a>: the offer ordered by preference, no header when the server agrees to none, the client failing on an unrequested subprotocol, the example key and accept value, 426, 1002 and 1008</li><li><a href="https://www.iana.org/assignments/websocket/websocket.xhtml">IANA WebSocket Subprotocol Name Registry</a>: registered names, including mqtt and wamp</li><li><a href="https://github.com/gorilla/websocket/blob/main/server.go">gorilla/websocket server.go</a>: Upgrader.Subprotocols and the exact string match</li><li><a href="https://github.com/gorilla/websocket/blob/main/client.go">gorilla/websocket client.go</a>: Dialer.Subprotocols, and conn.subprotocol taken from the response header</li><li><a href="https://websockets.readthedocs.io/en/stable/reference/asyncio/server.html">websockets: asyncio server API</a>: the subprotocols argument and select_subprotocol</li></ul>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="REST vs gRPC: A Practical Comparison With Code | Code Beneath" />
 <meta name="twitter:description" content="REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "REST vs gRPC: A Practical Comparison With Code", "name": "REST vs gRPC: A Practical Comparison With Code", "description": "REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.", "url": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "REST vs gRPC: A Practical Comparison With Code", "name": "REST vs gRPC: A Practical Comparison With Code", "description": "REST vs gRPC compared with runnable code: one service built both ways, with measured wire size and latency, plus an honest look at when REST still wins.", "url": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "REST vs gRPC: A Practical Comparison With Code", "item": "https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">REST vs gRPC: A Practical Comparison With Code</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> gRPC sends fewer bytes, but it is not automatically faster. In our Go test on Linux, the protobuf body for one user was 53 bytes against 89 for JSON, and a call moved 215 bytes over the connection against 298 for REST. Yet with keep-alive on, one REST caller handled 18 to 31% more calls per second than gRPC on loopback, and over a 2 ms round trip the two were within 2% of each other. Turning keep-alive off cost REST more than half its calls. gRPC's measured edge was a lower p99 with 16 concurrent callers.</p>
 <p class="site-block-paragraph">
-When you need to move data between services, you pick either REST or gRPC. A REST vs gRPC example forces you to measure what actually matters: payload size, latency, and whether your infrastructure can handle it. Most developers pick one based on hype, not numbers. We will build the same service twice, measure the wire, and show you when REST still wins.
+When you need to move data between services, you pick either REST or gRPC. The choice comes down to things you can measure: payload size, latency, and whether your infrastructure can handle the protocol. Below we build the same service both ways in Go, measure the bytes on the wire and the time per call, and look at the cases where REST still wins.
 </p>
 
 <h2>The Setup: A User Service</h2>
@@ -67,7 +67,7 @@ The REST version will use JSON. The gRPC version will use Protocol Buffers. Both
 <h2>REST Implementation</h2>
 
 <p class="site-block-paragraph">
-Both APIs live in one Go program, so they serve the same three users from the same map: REST with JSON on 127.0.0.1:8080 and gRPC with Protocol Buffers on 127.0.0.1:9090. The gRPC half uses the code protoc generates from the .proto file in the next section. We compiled every program in this article, checked it with go vet and ran it on Linux; all the output below comes from those runs.
+Both APIs live in one Go program, so they serve the same three users from the same map: REST with JSON on 127.0.0.1:8080 and gRPC with Protocol Buffers on 127.0.0.1:9090. The gRPC half uses the code protoc generates from the .proto file in the next section. We compiled every program on this page, checked it with go vet and ran it on Linux; all the output below comes from those runs.
 </p>
 
 <pre><code class="language-go">// REST (JSON) on 127.0.0.1:8080 and gRPC (protobuf) on 127.0.0.1:9090, serving the same three users.
@@ -469,7 +469,7 @@ gRPC                      36330     403µs   1.146ms          35          92
 </code></pre>
 
 <p class="site-block-paragraph">
-That is not what most comparisons claim. With one caller, REST with keep-alive handled 27 to 31% more calls per second than gRPC on the EPYC 9V74 runner (median 117 to 121 µs against 151 to 152 µs) and 18 to 21% more on the EPYC 7763 runner (182 to 183 µs against 210 to 214 µs). For a message this small, HTTP/1.1 with JSON did less work per call than HTTP/2 with protobuf. Turning keep-alive off cost more than either protocol choice: REST then handled less than half as many calls, because every call opened and closed a TCP connection.
+Fewer bytes did not mean faster calls. With one caller, REST with keep-alive handled 27 to 31% more calls per second than gRPC on the EPYC 9V74 runner (median 117 to 121 µs against 151 to 152 µs) and 18 to 21% more on the EPYC 7763 runner (182 to 183 µs against 210 to 214 µs). For a message this small, HTTP/1.1 with JSON did less work per call than HTTP/2 with protobuf. Turning keep-alive off cost more than either protocol choice: REST then handled less than half as many calls, because every call opened and closed a TCP connection.
 </p>
 
 <p class="site-block-paragraph">
@@ -491,11 +491,11 @@ First, browser clients. If a JavaScript frontend needs to call your service, RES
 </p>
 
 <p class="site-block-paragraph">
-Second, public APIs. External users may not have gRPC libraries, or they may be behind proxies that block gRPC. REST is understood everywhere. Documentation is easier. Debugging is easier (curl just works). If you are building an API for outside consumption, REST is the standard.
+Second, public APIs. External users may not have gRPC libraries, or they may be behind proxies that block gRPC. Documentation is easier. Debugging is easier (curl just works). If you are building an API for outside consumption, REST is the standard.
 </p>
 
 <p class="site-block-paragraph">
-Third, sparse calls. If you call another service once per hour, the latency difference is irrelevant. The overhead of maintaining a gRPC service and training your team is not worth the microseconds you save. REST keeps things simple.
+Third, sparse calls. If you call another service once per hour, the latency difference is irrelevant. The overhead of maintaining a gRPC service and training your team buys nothing there, and in our single-caller runs gRPC was not faster anyway. REST keeps things simple.
 </p>
 
 <p class="site-block-paragraph">
@@ -559,15 +559,15 @@ Fifth, single-page microservices. If you have one service that rarely talks to a
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC: in our test it handled less than half as many calls per second with keep-alive off. In reality, your production server has keep-alive enabled. Always test realistically. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows how big the keep-alive gap is on its own.
+One mistake is benchmarking without keep-alive on REST. If each request opens a new TCP connection, REST looks terrible compared to gRPC: in our test it handled less than half as many calls per second with keep-alive off. Go's HTTP client keeps connections alive by default, so a benchmark with keep-alive turned off does not measure how a Go client normally calls the service. Test the way you actually call it. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows how big the keep-alive gap is on its own.
 </p>
 
 <p class="site-block-paragraph">
-Another is ignoring operational overhead. gRPC requires .proto files, code generation, and tooling. Teams unfamiliar with protobuf spend weeks debugging serialization issues. If your team is not already using protobuf or gRPC, the learning curve is real.
+Another is ignoring operational overhead. gRPC requires .proto files, code generation, and tooling. If your team is not already using protobuf or gRPC, the learning curve is real.
 </p>
 
 <p class="site-block-paragraph">
-A third mistake is choosing gRPC to solve a caching problem. If clients make the same request repeatedly, a REST API with HTTP caching on a CDN beats gRPC every time. gRPC bypasses the entire caching layer.
+A third mistake is choosing gRPC to solve a caching problem. If clients make the same request repeatedly, a REST API with HTTP caching on a CDN can answer from the cache. gRPC bypasses that caching layer, because every gRPC call is a POST.
 </p>
 
 <p class="site-block-paragraph">
@@ -577,7 +577,7 @@ A fourth is mixing protocols carelessly. If you have a REST API for browsers and
 <h2>Integration Considerations</h2>
 
 <p class="site-block-paragraph">
-If your service needs to be called from both internal services and browsers, consider a layered approach. Run gRPC internally between your backend services. Expose a REST API or GraphQL layer for browsers and public consumers. A simple adapter pattern handles this: the gRPC service is the source of truth, and the REST handler calls it internally and transforms the response to JSON. This is what many Spring alternatives use when they need both protocols. For details on managing multiple client types, see our guide on <a href="/springAlternatives/spring-cant-work-with-another-clients.html">how to work with multiple clients</a>.
+If your service needs to be called from both internal services and browsers, consider a layered approach. Run gRPC internally between your backend services. Expose a REST API or GraphQL layer for browsers and public consumers. A simple adapter pattern handles this: the gRPC service is the source of truth, and the REST handler calls it internally and transforms the response to JSON. For details on managing multiple client types, see our guide on <a href="/springAlternatives/spring-cant-work-with-another-clients.html">how to work with multiple clients</a>.
 </p>
 
 <p class="site-block-paragraph">
@@ -589,13 +589,13 @@ For more on the HTTP layer itself and how to handle dynamic HTTP types, understa
 <h3>Should I use gRPC if I already have REST?</h3>
 
 <p class="site-block-paragraph">
-Only if you measured a real problem: high latency or bandwidth costs. If your REST service is fast enough and your team understands it, do not rewrite for gRPC. The operational cost usually outweighs the speed gain.
+Only if you measured a real problem: high latency or bandwidth costs. If your REST service is fast enough and your team understands it, do not rewrite for gRPC. In our runs, gRPC's gains were fewer bytes per call and a lower p99 under concurrent load, not faster single calls.
 </p>
 
 <h3>Can gRPC and REST coexist in the same service?</h3>
 
 <p class="site-block-paragraph">
-Yes. Build your core logic once, expose it via gRPC for internal services, and serve a REST API (or a gateway that speaks REST externally but gRPC internally) for public consumers. This is common in large systems.
+Yes. Build your core logic once, expose it via gRPC for internal services, and serve a REST API (or a gateway that speaks REST externally but gRPC internally) for public consumers.
 </p>
 
 <h3>Is gRPC faster for small payloads?</h3>

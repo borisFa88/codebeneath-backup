@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Why Your SQL Query Is Slow: Reading EXPLAIN | Code Beneath" />
 <meta name="twitter:description" content="Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Why Your SQL Query Is Slow: Reading EXPLAIN", "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "description": "Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it.", "url": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Why Your SQL Query Is Slow: Reading EXPLAIN", "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "description": "Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it.", "url": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "item": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,15 +47,15 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/tools/">Development Tools</a></nav>
 <h1 class="site-block-post-title">Why Your SQL Query Is Slow: Reading EXPLAIN</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> read the plan from the most indented line outward and find the node where actual time jumps; where loops is above 1, its time and rows are per loop. On our test data (PostgreSQL 16.16, 2,000,000 order items), the slow step was a Parallel Seq Scan over every row of order_items, because its foreign key column order_id had no index: PostgreSQL does not create one for a foreign key. With the index, that scan became 5,939 index lookups of 0.013 ms or less, and the query went from 627 ms to 122 ms on one runner and from 351 ms to 83 ms on another.</p>
 <p class="site-block-paragraph">
-You run a query and it takes far longer than it should. The problem is somewhere in the database, not your application code. But where? This is where knowing how to read SQL EXPLAIN plan output becomes the difference between a quick fix and hours of guessing. An EXPLAIN plan shows you exactly what the database engine is doing: which tables it reads, in what order, whether it uses an index, how many rows it examines, and where the time actually goes. This is not optional knowledge for backend engineers. It is the foundation of real database performance work.
+You run a query and it takes far longer than it should. The problem is somewhere in the database, not your application code. But where? An EXPLAIN plan shows you what the database engine is doing: which tables it reads, in what order, whether it uses an index, how many rows it examines, and where the time actually goes.
 </p>
 
 <p class="site-block-paragraph">
-Most developers learn the basics: "use an index" or "add a WHERE clause." But they do not understand what the EXPLAIN output actually means, so they add indexes randomly and hope. They see a Seq Scan and think it is always bad. They see a Hash Join and assume it is slow. They miss the actual bottleneck because they do not know where to look. This article walks through a real slow query, shows you exactly how to read the EXPLAIN ANALYZE output line by line, and demonstrates the precise index that fixes it with before-and-after timings.
+Below we take a slow report query on PostgreSQL, read its EXPLAIN ANALYZE output line by line, find the step where the time goes, and add the index that fixes it, with timings from before and after.
 </p>
 
 <h2>What an EXPLAIN Plan Actually Shows</h2>
@@ -65,7 +65,7 @@ An EXPLAIN plan is a tree of operations. The database tells you which operation 
 </p>
 
 <p class="site-block-paragraph">
-In PostgreSQL, the two most important commands are EXPLAIN and EXPLAIN ANALYZE. EXPLAIN shows the estimated plan without running the query. EXPLAIN ANALYZE actually runs the query and shows real numbers. Always use EXPLAIN ANALYZE for real troubleshooting, because estimates can be wildly wrong.
+In PostgreSQL, the two most important commands are EXPLAIN and EXPLAIN ANALYZE. EXPLAIN shows the estimated plan without running the query. EXPLAIN ANALYZE actually runs the query and shows real numbers. Use EXPLAIN ANALYZE for real troubleshooting, because estimates can be wrong.
 </p>
 
 <p class="site-block-paragraph">
@@ -137,7 +137,7 @@ ORDER BY total DESC;
 </code></pre>
 
 <p class="site-block-paragraph">
-We built exactly that: the schema above as published, filled by the SQL below with 50,000 customers (1,000 of them in CA), 500,000 orders from 2022 to 2026 (296,651 of them since January 1, 2024) and 2,000,000 line items, four per order, then ANALYZE:
+We built exactly that: the schema above, filled by the SQL below with 50,000 customers (1,000 of them in CA), 500,000 orders from 2022 to 2026 (296,651 of them since January 1, 2024) and 2,000,000 line items, four per order, then ANALYZE:
 </p>
 
 <pre><code class="language-sql">-- 50,000 customers (1,000 of them in CA), 500,000 orders from 2022 to 2026, 2,000,000 order items (4 per order).
@@ -205,7 +205,7 @@ We ran it on PostgreSQL 16.16 on a GitHub Actions Linux runner (Ubuntu 24.04, 2 
 <h2>Reading the EXPLAIN Output Step by Step</h2>
 
 <p class="site-block-paragraph">
-Start at the most indented lines and work outward: each node feeds its rows to the one above it. Two things first. This plan is parallel: Gather with "Workers Launched: 2" means the leader process and two workers each ran everything below it, which is why those lines say loops=3 (PostgreSQL's parallel query docs: the leader runs that part of the plan too). And where loops is above 1, actual time and rows are averages per loop; the EXPLAIN docs say to multiply by loops for the total. (The plan first published here was not from a real run. It had a Limit node the query does not have, labels PostgreSQL 16 did not print in our runs, such as "Group By Key" and "Sort Space Used" where it printed Group Key and Sort Method, and 8.4 seconds where our runs took 0.35 to 0.63.)
+Start at the most indented lines and work outward: each node feeds its rows to the one above it. Two things first. This plan is parallel: Gather with "Workers Launched: 2" means the leader process and two workers each ran everything below it, which is why those lines say loops=3 (PostgreSQL's parallel query docs: the leader runs that part of the plan too). And where loops is above 1, actual time and rows are averages per loop; the EXPLAIN docs say to multiply by loops for the total.
 </p>
 
 <p class="site-block-paragraph">
@@ -348,13 +348,13 @@ The join strategy changed from a Parallel Hash Join to a Nested Loop. With the i
 </p>
 
 <p class="site-block-paragraph">
-Total: 626.5 ms to 121.5 ms on this runner (third runs), 5.2 times faster. We ran the whole job again on a second runner, an AMD EPYC 9V45: 350.7 ms to 82.7 ms, 4.2 times faster, with the same plan shapes. The first version of this article said 8,421 ms to 185 ms, a 45x speedup; those numbers were not from a run.
+Total: 626.5 ms to 121.5 ms on this runner (third runs), 5.2 times faster. We ran the whole job again on a second runner, an AMD EPYC 9V45: 350.7 ms to 82.7 ms, 4.2 times faster, with the same plan shapes.
 </p>
 
 <h2>Understanding Key Metrics in EXPLAIN Output</h2>
 
 <p class="site-block-paragraph">
-<strong>cost=X..Y</strong> The planner's estimate of work. X is startup cost, Y is total cost. These are abstract units, not milliseconds. Larger costs usually mean more I/O or processing, but they are relative, not absolute. Use them to compare plans, not to predict real time.
+<strong>cost=X..Y</strong> The planner's estimate of work. X is startup cost, Y is total cost. These are abstract units, not milliseconds. Larger costs mean more estimated I/O or processing, but they are relative, not absolute. Use them to compare plans, not to predict real time.
 </p>
 
 <p class="site-block-paragraph">
@@ -376,7 +376,7 @@ Total: 626.5 ms to 121.5 ms on this runner (third runs), 5.2 times faster. We ra
 <h2>Common Mistakes When Reading EXPLAIN</h2>
 
 <p class="site-block-paragraph">
-<strong>Mistake 1: Focusing on cost instead of actual time</strong> Many developers see cost=42333 and assume the operation is slow. Cost is a planner heuristic. Real time comes from the actual time field. A high cost might be justified if the result set is small.
+<strong>Mistake 1: Focusing on cost instead of actual time</strong> A high cost such as cost=42333 does not by itself mean the operation is slow. Cost is a planner heuristic. Real time comes from the actual time field. A high cost might be justified if the result set is small.
 </p>
 
 <p class="site-block-paragraph">
@@ -384,11 +384,11 @@ Total: 626.5 ms to 121.5 ms on this runner (third runs), 5.2 times faster. We ra
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 3: Missing the actual bottleneck because you stop reading early</strong> Developers see a Hash Join and assume it is slow, then add indexes randomly. The actual bottleneck is often in the child operations (the Seq Scan that feeds the join), not the join itself.
+<strong>Mistake 3: Missing the actual bottleneck because you stop reading early</strong> It is easy to see a Hash Join, assume it is slow, and add indexes at random. In our plan most of the join's time went to a child operation, the Parallel Seq Scan on order_items that fed it.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 4: Not updating ANALYZE</strong> If the planner estimates are wildly off (actual rows vs planned rows differ by 10x), run ANALYZE on the table to update statistics. The planner makes decisions based on these statistics.
+<strong>Mistake 4: Not updating ANALYZE</strong> If the planner's estimates are far off (compare actual rows with planned rows), run ANALYZE on the table to update statistics. The planner makes decisions based on these statistics.
 </p>
 
 <pre><code class="language-sql">
@@ -439,16 +439,17 @@ For production systems, log slow queries and their EXPLAIN plans automatically. 
 <p>A Nested Loop join runs the inner operation once for each row from the outer operation. It is fast when the inner operation is cheap (like an index lookup) and the outer result set is small. It is slow when combined with Seq Scans because you read the inner table repeatedly.</p>
 
 <h3>Can I force the planner to use a specific index?</h3>
-<p>In PostgreSQL, you can use the enable_* parameters (such as enable_seqscan) or hint extensions like pg_hint_plan. Avoid this unless the planner is clearly wrong. It is usually a sign that your statistics are outdated or the schema needs restructuring.</p>
+<p>In PostgreSQL, you can use the enable_* parameters (such as enable_seqscan) or hint extensions like pg_hint_plan. Avoid this unless the planner is clearly wrong. Needing it can be a sign that your statistics are outdated or the schema needs restructuring.</p>
 
 <h3>How do I know if an index will slow down writes?</h3>
-<p>Every index adds overhead to INSERT, UPDATE, and DELETE. Run a write-heavy workload before and after adding an index and measure throughput. For OLTP systems, the read speedup usually justifies the write cost. For write-heavy systems (logs, event streams), indexes must be selective.</p>
+<p>Every index adds overhead to INSERT, UPDATE, and DELETE. Run a write-heavy workload before and after adding an index and measure throughput. Weigh that against the read speedup. For write-heavy systems (logs, event streams), indexes must be selective.</p>
 
 <h3>Should I index every column used in a WHERE clause?</h3>
 <p>No. Index the columns that filter the most rows first, then add multi-column indexes if the planner still uses Seq Scans. Too many indexes slow down writes and waste storage. Read the EXPLAIN plan to see which columns actually need indexes.</p>
 
 <h3>What is the difference between EXPLAIN and EXPLAIN ANALYZE?</h3>
-<p>EXPLAIN shows the plan without running the query (fast, estimates only). EXPLAIN ANALYZE actually runs the query and shows real numbers (slow, but accurate). Always use EXPLAIN ANALYZE for troubleshooting. It really executes the statement, so to analyze an INSERT, UPDATE or DELETE without keeping its changes, run it between BEGIN and ROLLBACK.</p>
+<p>EXPLAIN shows the plan without running the query (fast, estimates only). EXPLAIN ANALYZE actually runs the query and shows real numbers (slow, but accurate). Use EXPLAIN ANALYZE for troubleshooting. It really executes the statement, so to analyze an INSERT, UPDATE or DELETE without keeping its changes, run it between BEGIN and ROLLBACK.</p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The EXPLAIN ANALYZE plan in the earlier version was not from a real run: it had a Limit node the query does not have and labels PostgreSQL 16 did not print. Its timings (8,421 ms before the index, 185 ms after, a 45x speedup) were not measured either; the timings above are from our runs.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The plans and timings above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, PostgreSQL 16.16; AMD EPYC 7763 and AMD EPYC 9V45), on the data the load script above creates. How to read them is documented here:</p>
 <ul><li><a href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL docs: Using EXPLAIN</a>: actual time and rows are averages per execution; multiply by loops</li><li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">PostgreSQL docs: Constraints</a>: a foreign key does not create an index on the referencing columns</li><li><a href="https://www.postgresql.org/docs/current/how-parallel-query-works.html">PostgreSQL docs: How Parallel Query Works</a>: Gather, workers, and the leader running the same part of the plan</li><li><a href="https://www.postgresql.org/docs/current/sql-explain.html">PostgreSQL docs: EXPLAIN</a>: ANALYZE executes the statement; BEGIN and ROLLBACK keep the data unchanged</li><li><a href="https://www.postgresql.org/docs/current/auto-explain.html">PostgreSQL docs: auto_explain</a>: logs the plans of slow statements</li><li><a href="https://www.postgresql.org/docs/current/runtime-config-logging.html">PostgreSQL docs: Error Reporting and Logging</a>: log_min_duration_statement</li><li><a href="https://www.postgresql.org/docs/current/runtime-config-query.html">PostgreSQL docs: Query Planning</a>: enable_seqscan, enable_indexscan and the other enable_* settings</li><li><a href="https://github.com/ossc-db/pg_hint_plan">pg_hint_plan on GitHub</a>: planner hints for PostgreSQL</li></ul>

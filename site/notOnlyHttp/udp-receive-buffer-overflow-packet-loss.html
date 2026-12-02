@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="UDP Receive Buffer Overflow: Dropping Packets at the OS Level | Code Beneath" />
 <meta name="twitter:description" content="Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "description": "Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops.", "url": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "description": "Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops.", "url": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "item": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">UDP Receive Buffer Overflow: Dropping Packets at the OS Level</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> when a UDP socket's receive buffer is full, Linux drops the next datagram and counts it; neither the sender nor the receiving program gets an error. In our test, a server that asked for a 16 KB buffer (the kernel doubled it to 32768 bytes) and spent 10 ms on each datagram received 35 of 101 sent in a burst. The other 66 showed up in the drops column of /proc/net/udp, as receive buffer errors in netstat -us, and inside the program through the SO_RXQ_OVFL socket option. With the default buffer it lost none.</p>
 <p class="site-block-paragraph">
-UDP packets vanish. Your application never sees them. The sender gets no error. Your monitoring shows traffic arrived on the interface, yet your receive loop pulls nothing from the socket. The culprit is often a UDP receive buffer overflow, where the OS kernel drops incoming datagrams because your application cannot consume them fast enough. Understanding how the kernel manages the UDP receive buffer, how to detect when it overflows, and how to tune SO_RCVBUF will save you hours of debugging and silent data loss. This article shows exactly what happens, with runnable code that demonstrates the problem and the kernel counters that prove packets are being dropped at the OS level. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
+UDP datagrams can vanish without an error on either side. When a socket's receive buffer is full, the kernel drops each new datagram, and neither the sender nor your receive loop is told. Below we show how the kernel manages that buffer, how to detect an overflow, and what tuning SO_RCVBUF changes, with a Go server that overflows its buffer on purpose and the kernel counters that record each drop. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
 </p>
 
 <h2>How UDP Receive Buffering Works</h2>
@@ -79,7 +79,7 @@ netstat -us
 </code></pre>
 
 <p class="site-block-paragraph">
-After the published test below (100 datagrams sent, 34 read by the server), on a fresh GitHub Actions runner:
+After a test like the one below (100 datagrams sent, 34 read by the server), on a fresh GitHub Actions runner:
 </p>
 
 <pre><code class="language-bash">Udp:
@@ -237,14 +237,10 @@ received 101 of 101 datagrams; missing by sequence number: 0; kernel drop count:
 The sequence gap, the kernel's own count and the drops column of /proc/net/udp all said 66. With 1400-byte datagrams the same buffer lost 86. Left at the default (rmem_default was 1048576 on the AMD runners and 212992 on the Intel one), the socket lost nothing.
 </p>
 
-<p class="site-block-paragraph">
-The server first published here worked as well: it printed "SO_RCVBUF set to: 32768 bytes" and then 34 or 35 of the 100 datagrams in our runs. But it printed only what arrived, so seeing the loss meant counting its lines; this version counts for you.
-</p>
-
-<h2>Using strace to See Kernel-Level Drops</h2>
+<h2>Using strace on the Receiving Server</h2>
 
 <p class="site-block-paragraph">
-To prove the kernel is dropping packets, use strace to watch the actual system calls and kernel statistics. Start the server with strace attached:
+To see the system calls the server makes, start it with strace attached:
 </p>
 
 <pre><code class="language-bash">
@@ -252,7 +248,7 @@ strace -e trace=recvfrom,setsockopt -f ./udp_server 2&gt;&amp;1 | head -40
 </code></pre>
 
 <p class="site-block-paragraph">
-With the server first published here and its client, two of the lines it prints:
+With a server that sets the buffer through conn.File() instead, two of the lines strace prints:
 </p>
 
 <pre><code class="language-bash">[pid  3549] setsockopt(7, SOL_SOCKET, SO_RCVBUF, [16384], 4) = 0
@@ -267,7 +263,7 @@ The setsockopt goes to fd 7, the copy that conn.File() made, and the reads come 
 </code></pre>
 
 <p class="site-block-paragraph">
-With the published server still running, a second after its client finished:
+With that server still running, a second after its client finished:
 </p>
 
 <pre><code class="language-bash">$ head -1 /proc/net/udp; grep 270F /proc/net/udp
@@ -276,11 +272,7 @@ With the published server still running, a second after its client finished:
 </code></pre>
 
 <p class="site-block-paragraph">
-The last column, drops, is this socket's drop count: 66. rx_queue is the buffer in use, in hex; 0 here, because the server had caught up. The first version of this article said /proc/net/udp has no drop count; it has one.
-</p>
-
-<p class="site-block-paragraph">
-The first version also suggested ss -uan --json and bcc's udplife.py. Neither works: ss on our runner (iproute2 6.1.0) answered "ss: unrecognized option '--json'", and bcc's tools directory has tcplife.py but no udplife. Use ss -m as above, or trace the drops as shown near the end of this article.
+The last column, drops, is this socket's drop count: 66. rx_queue is the buffer in use, in hex; 0 here, because the server had caught up.
 </p>
 
 <h2>Tuning SO_RCVBUF: Best Practices</h2>
@@ -318,7 +310,7 @@ Capped, the socket got twice 212992. The kernel documentation gives 4194304 as t
 <h2>The ENOBUFS Edge Case</h2>
 
 <p class="site-block-paragraph">
-ENOBUFS (No buffer space available) is a send-side error. send(2) lists it ("The output queue for a network interface was full") and adds that this normally does not occur in Linux; recv(2) does not list it at all. A full receive buffer produces no error anywhere: not for the sender, and not from recvfrom(). The first version of this article said recvfrom() returns ENOBUFS; it does not.
+ENOBUFS (No buffer space available) is a send-side error. send(2) lists it ("The output queue for a network interface was full") and adds that this normally does not occur in Linux; recv(2) does not list it at all. A full receive buffer produces no error anywhere: not for the sender, and not from recvfrom().
 </p>
 
 <h2>Comparison: UDP vs. TCP Buffer Behavior</h2>
@@ -391,11 +383,11 @@ Udp: 306 2 132 442 132 0 0 0 0
 </code></pre>
 
 <p class="site-block-paragraph">
-Prometheus node_exporter exports these counters through its netstat collector, which keeps Udp_RcvbufErrors by default: alert when node_netstat_Udp_RcvbufErrors rises. (The first version of this article named a different metric, node_network_receive_dropped_total.)
+Prometheus node_exporter exports these counters through its netstat collector, which keeps Udp_RcvbufErrors by default: alert when node_netstat_Udp_RcvbufErrors rises.
 </p>
 
 <p class="site-block-paragraph">
-To see where in the kernel packets are dropped, trace skb:kfree_skb with <a href="/programmerStories/linux-processes-and-syscalls.html">a tracing tool like bpftrace</a>. The one-liner first published here prints nothing useful: the reason is a number, and str() of it is empty.
+To see where in the kernel packets are dropped, trace skb:kfree_skb with <a href="/programmerStories/linux-processes-and-syscalls.html">a tracing tool like bpftrace</a>. A one-liner that prints the reason with str() shows nothing useful: the reason is a number, and str() of it is empty.
 </p>
 
 <pre><code class="language-bash">$ sudo bpftrace -e 'tracepoint:skb:kfree_skb { printf("drop: %s\n", str(args-&gt;reason)); }'
@@ -428,17 +420,17 @@ $ grep -o 'location=[a-z0-9_]*.*reason: [A-Z_]*' tp.txt | sed 's/+0x[0-9a-f/x]*/
 <h2>Interaction with Datagram Size and Fragmentation</h2>
 
 <p class="site-block-paragraph">
-The interaction between UDP receive buffer size and datagram size matters, though not in proportion to size: with the same 32768-byte limit, 35 of 101 datagrams got through at 8 bytes each and 15 at 1400 bytes. Datagrams larger than the MTU (typically 1500 bytes) arrive as IP fragments, which the kernel reassembles in memory of its own, limited by net.ipv4.ipfrag_high_thresh, before the whole datagram reaches the socket. See <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size and fragmentation</a> for more on this.
+The interaction between UDP receive buffer size and datagram size matters, though not in proportion to size: with the same 32768-byte limit, 35 of 101 datagrams got through at 8 bytes each and 15 at 1400 bytes. Datagrams larger than the link's MTU arrive as IP fragments, which the kernel reassembles in memory of its own, limited by net.ipv4.ipfrag_high_thresh, before the whole datagram reaches the socket. See <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size and fragmentation</a> for more on this.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-1. Worrying about bind() order for UDP: both servers in this article set SO_RCVBUF on a bound socket, and the kernel applied it (32768 read back, drops at that limit). It is TCP that needs the buffer set before listen() or connect().
+1. Worrying about bind() order for UDP: both servers above set SO_RCVBUF on a bound socket, and the kernel applied it (32768 read back, drops at that limit). It is TCP that needs the buffer set before listen() or connect().
 </p>
 
 <p class="site-block-paragraph">
-2. Forgetting the system-wide limit: You ask for 1 MB, rmem_max is 212992, and you get 425984 with no error, as measured above. Always check and raise rmem_max first.
+2. Forgetting the system-wide limit: You ask for 1 MB, rmem_max is 212992, and you get 425984 with no error, as measured above. Check rmem_max first, and raise it if your request is above it.
 </p>
 
 <p class="site-block-paragraph">
@@ -476,7 +468,7 @@ rmem_default is the starting size for a new UDP socket if you do not set SO_RCVB
 <h3>What about SO_RCVBUFFORCE on Linux?</h3>
 
 <p class="site-block-paragraph">
-SO_RCVBUFFORCE bypasses the rmem_max limit but requires CAP_NET_ADMIN capability (usually root). Use it with caution: the buffer is kernel memory, held while datagrams wait. Modern services running in containers or with least-privilege assumptions should avoid it. Instead, ask the operator to raise rmem_max via sysctl if needed.
+SO_RCVBUFFORCE bypasses the rmem_max limit but requires the CAP_NET_ADMIN capability. Use it with caution: the buffer is kernel memory, held while datagrams wait. Modern services running in containers or with least-privilege assumptions should avoid it. Instead, ask the operator to raise rmem_max via sysctl if needed.
 </p>
 
 <h3>Why does the kernel double SO_RCVBUF internally?</h3>
@@ -490,6 +482,7 @@ socket(7) says the kernel doubles it "to allow space for bookkeeping overhead", 
 <p class="site-block-paragraph">
 Yes. If your application is blocked on recvfrom() but the kernel cannot deliver packets faster than they arrive, or if there are network-level drops (bad checksums, NIC buffer overflow, network congestion), you will lose packets regardless of SO_RCVBUF size. SO_RCVBUF only protects against application-level processing slowness, not network problems. Use tcpdump on the interface to verify packets are actually reaching your machine.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: the earlier version said recvfrom() returns ENOBUFS when the receive buffer overflows, and that /proc/net/udp has no drop count; neither is true. It suggested ss -uan --json and bcc's udplife.py, which do not work (ss on our runner rejects --json, and bcc has no udplife), and for alerts it named node_network_receive_dropped_total, where the counter for these drops is node_netstat_Udp_RcvbufErrors.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, bpftrace 0.20.2); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7), Linux manual page</a>: SO_RCVBUF doubled and returned doubled, SO_RCVBUFFORCE, SO_RXQ_OVFL</li><li><a href="https://docs.kernel.org/admin-guide/sysctl/net.html">Linux kernel documentation: /proc/sys/net/core</a>: rmem_default, rmem_max and its default of 4194304</li><li><a href="https://man7.org/linux/man-pages/man5/proc_net.5.html">proc_net(5), Linux manual page</a>: /proc/net/udp and /proc/net/snmp</li><li><a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8), Linux manual page</a>: the skmem fields of ss -m</li><li><a href="https://man7.org/linux/man-pages/man2/send.2.html">send(2), Linux manual page</a>: ENOBUFS</li><li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7), Linux manual page</a>: a TCP socket's buffer must be set before listen() or connect()</li><li><a href="https://github.com/torvalds/linux/blob/master/include/net/dropreason-core.h">Linux source: include/net/dropreason-core.h</a>: the SOCKET_RCVBUFF drop reason</li><li><a href="https://github.com/prometheus/node_exporter/blob/master/collector/netstat_linux.go">Prometheus node_exporter: collector/netstat_linux.go</a>: the netstat collector and its default Udp fields</li></ul>

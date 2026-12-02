@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP Keep-Alive and Connection Pooling, Measured | Code Beneath" />
 <meta name="twitter:description" content="HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Keep-Alive and Connection Pooling, Measured", "name": "HTTP Keep-Alive and Connection Pooling, Measured", "description": "HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks.", "url": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Keep-Alive and Connection Pooling, Measured", "name": "HTTP Keep-Alive and Connection Pooling, Measured", "description": "HTTP keep-alive and connection pooling explained: measure the impact of TCP handshakes on throughput and latency with runnable Go benchmarks.", "url": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP Keep-Alive and Connection Pooling, Measured", "item": "https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,17 +47,17 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP Keep-Alive and Connection Pooling, Measured</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> keep-alive lets an HTTP client send many requests over one TCP connection instead of paying for socket(), connect() and the handshake every time. Go's default http.Transport does it for you and keeps idle connections in a pool (2 per host unless you raise MaxIdleConnsPerHost). In our Go benchmark, keep-alive served 2.9x to 3.2x more requests per second over loopback, and 2.1x more (1,817 against 870 per second) with a 2.1 ms round trip. Without it, the client left more than 14,000 sockets in TIME_WAIT.</p>
 <p class="site-block-paragraph">
-When you make an HTTP request without keep-alive, the client opens a fresh TCP connection, performs a three-way handshake, sends the request, receives the response, and closes the connection. If you're making dozens of requests per second to the same host, you're burning CPU and network round-trips on handshakes alone. HTTP keep-alive and connection pooling explained: keep-alive lets you reuse a TCP connection across multiple HTTP requests, while connection pooling lets you maintain a pool of warm connections ready to go. The real cost difference is measurable, and this article shows you exactly what happens inside the socket layer when you enable or disable keep-alive, and how to measure it in your own services.
+When you make an HTTP request without keep-alive, the client opens a fresh TCP connection, performs a three-way handshake, sends the request, receives the response, and closes the connection. Repeat that for every request to the same host, and connection setup and teardown cost CPU time and network round trips. Keep-alive lets later requests reuse the TCP connection, and a connection pool keeps several warm connections ready, so concurrent requests do not wait for each other. Below is what happens at the socket level with keep-alive on and off, and a Go benchmark you can use to measure it in your own services.
 </p>
 
 <h2>Why Keep-Alive Matters</h2>
 
 <p class="site-block-paragraph">
-A TCP handshake costs at least one round-trip time (RTT). In a data center with 100 microsecond RTT, that's already a 100 microsecond tax on every request. Over the network, a typical RTT is 50-200 milliseconds. At 100 requests per second without keep-alive, that is 100 extra round trips every second, and each one adds a full RTT to the latency of its request. Add TLS negotiation (one more RTT for TLS 1.3, two for TLS 1.2), and a "simple" request to a remote HTTPS endpoint can take 100-300 milliseconds just for the ceremony before the first byte of the request even sends.
+A TCP handshake costs at least one round-trip time (RTT) before the request can go out, so without keep-alive each request adds a full RTT to its own latency. Add TLS negotiation (one more RTT for TLS 1.3, two for TLS 1.2), and a request to a remote HTTPS endpoint spends two or three round trips on setup before the first byte of the request is sent. In our test below, with a 2.1 ms round trip, turning keep-alive off cut the requests per second from 1,817 to 870.
 </p>
 
 <p class="site-block-paragraph">
@@ -208,7 +208,7 @@ The runs without keep-alive also leave something behind: closed connections. Aft
 <h2>Connection Pooling Details</h2>
 
 <p class="site-block-paragraph">
-Connection pooling is not magic. It's a queue of established TCP connections. When a goroutine needs to make a request, it checks if a connection is available in the pool. If yes, it reuses it. If no, it opens a new one (up to a limit) or waits for one to be returned. Most HTTP client libraries handle this automatically.
+Connection pooling is not magic. It's a queue of established TCP connections. When a goroutine needs to make a request, it checks if a connection is available in the pool. If yes, it reuses it. If no, it opens a new one (up to a limit) or waits for one to be returned. Go's http.Transport handles this automatically.
 </p>
 
 <p class="site-block-paragraph">
@@ -223,7 +223,7 @@ In Go's net/http.Transport, key settings are:
 </ul>
 
 <p class="site-block-paragraph">
-Under the hood, the Transport maintains a map of "http://hostname:port" to a queue of connections. When you call client.Do(), the Transport looks up that host, grabs an idle connection if available, or opens a new one. After the response is read, the connection is returned to the pool (unless you set DisableKeepAlives: true or the server sent Connection: close).
+Internally, the Transport maintains a map of "http://hostname:port" to a queue of connections. When you call client.Do(), the Transport looks up that host, grabs an idle connection if available, or opens a new one. After the response is read, the connection is returned to the pool (unless you set DisableKeepAlives: true or the server sent Connection: close).
 </p>
 
 <h2>TLS and Keep-Alive</h2>
@@ -233,7 +233,7 @@ For HTTPS, keep-alive saves even more work. A TLS 1.3 handshake is one additiona
 </p>
 
 <p class="site-block-paragraph">
-If you're integrating a third-party authentication service or making calls to <a href="/handlingHttpRequest/token-based-security-in-web-applications.html">token-based security systems</a>, the latency difference between connection pooling and no pooling can be the difference between 50 ms per request and 500 ms. That adds up quickly.
+If you're integrating a third-party authentication service or making calls to <a href="/handlingHttpRequest/token-based-security-in-web-applications.html">token-based security systems</a>, every request without a pooled connection pays for the TCP and TLS handshakes again before it is sent.
 </p>
 
 <h2>Idle Connections and Resource Limits</h2>
@@ -243,13 +243,13 @@ Idle connections consume resources: kernel socket buffers, file descriptors, and
 </p>
 
 <p class="site-block-paragraph">
-The IdleConnTimeout is your safeguard. Set it to match the server's keep-alive timeout (often 60-90 seconds). If the server closes after 60 seconds and your client keeps the connection open for 120 seconds, you'll get surprise connection resets when trying to reuse a dead connection. Most robust clients detect this and transparently retry, but it's latency you could avoid.
+The IdleConnTimeout is your safeguard. Set it to match the server's keep-alive timeout. If the server closes after 60 seconds and your client keeps the connection open for 120 seconds, you'll get surprise connection resets when trying to reuse a dead connection.
 </p>
 
 <h2>When to Disable Keep-Alive</h2>
 
 <p class="site-block-paragraph">
-Keep-alive is usually right. But there are exceptions:
+Keep-alive was faster in all of our runs above, but there are exceptions:
 </p>
 
 <ul>
@@ -262,7 +262,7 @@ Keep-alive is usually right. But there are exceptions:
 <h2>HTTP/2 and Beyond</h2>
 
 <p class="site-block-paragraph">
-HTTP/2 multiplexes multiple requests over a single connection by default. No connection pooling needed; you get stream-level concurrency on one connection. This is one reason HTTP/2 is faster for many workloads. However, if the connection is interrupted or the server closes it, you still pay for a fresh handshake. What travels over these connections, from chunked bodies to 100 Continue, is covered in our <a href="/category/http/">HTTP articles</a>.
+HTTP/2 multiplexes multiple requests over a single connection by default. No connection pooling needed; you get stream-level concurrency on one connection. However, if the connection is interrupted or the server closes it, you still pay for a fresh handshake. What travels over these connections, from chunked bodies to 100 Continue, is covered in our <a href="/category/http/">HTTP articles</a>.
 </p>
 
 <p class="site-block-paragraph">
@@ -276,7 +276,7 @@ WebSockets, by contrast, establish a persistent bidirectional connection and do 
 </p>
 
 <p class="site-block-paragraph">
-<strong>Not reading response bodies:</strong> If you ignore resp.Body, the Transport doesn't return the connection to the pool; it closes it instead. Always call io.ReadAll(resp.Body) and resp.Body.Close() or use io.Copy to drain the body.
+<strong>Not reading response bodies:</strong> If you ignore resp.Body, the Transport doesn't return the connection to the pool; it closes it instead. Drain it with io.ReadAll(resp.Body) or io.Copy, then call resp.Body.Close().
 </p>
 
 <p class="site-block-paragraph">
@@ -298,13 +298,13 @@ No. HTTP/2 multiplexes streams on a single connection, which is more efficient t
 <h3>Can I manually close an idle connection to force refresh?</h3>
 
 <p class="site-block-paragraph">
-Yes. Call client.CloseIdleConnections(). Useful when testing or when the backend rotates servers. But in production, let the IdleConnTimeout do the work.
+Yes. Call client.CloseIdleConnections(). Useful when testing or when the backend rotates servers. Otherwise, let the IdleConnTimeout do the work.
 </p>
 
 <h3>What if the server doesn't send a Keep-Alive header?</h3>
 
 <p class="site-block-paragraph">
-In HTTP/1.1, connections are keep-alive by default unless Connection: close is sent. The absence of a Keep-Alive header does not mean the connection closes. However, some servers do close after a fixed duration anyway (often 30-60 seconds). Monitor your logs for reset errors and adjust IdleConnTimeout if needed.
+In HTTP/1.1, connections are keep-alive by default unless Connection: close is sent. The absence of a Keep-Alive header does not mean the connection closes. However, some servers do close idle connections after a fixed time anyway. Monitor your logs for reset errors and adjust IdleConnTimeout if needed.
 </p>
 
 <h3>Is connection pooling safe with multiple goroutines?</h3>

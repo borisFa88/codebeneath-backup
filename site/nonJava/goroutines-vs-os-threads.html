@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Goroutines vs OS Threads: What Runs Where | Code Beneath" />
 <meta name="twitter:description" content="Goroutines vs threads example: why Go spawns 100k concurrent tasks while Java hits OS limits. Memory, CPU, and scheduling explained." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Goroutines vs OS Threads: What Runs Where", "name": "Goroutines vs OS Threads: What Runs Where", "description": "Goroutines vs threads example: why Go spawns 100k concurrent tasks while Java hits OS limits. Memory, CPU, and scheduling explained.", "url": "https://codebeneath.com/nonJava/goroutines-vs-os-threads.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/goroutines-vs-os-threads.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Goroutines vs OS Threads: What Runs Where", "name": "Goroutines vs OS Threads: What Runs Where", "description": "Goroutines vs threads example: why Go spawns 100k concurrent tasks while Java hits OS limits. Memory, CPU, and scheduling explained.", "url": "https://codebeneath.com/nonJava/goroutines-vs-os-threads.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/goroutines-vs-os-threads.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Goroutines vs OS Threads: What Runs Where", "item": "https://codebeneath.com/nonJava/goroutines-vs-os-threads.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Goroutines vs OS Threads: What Runs Where</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> on a 2 vCPU Linux test runner, 1,000,000 goroutines blocked on a channel were all alive at once on 4 OS threads, with 2.0 KB of stack each. Java platform threads, one OS thread each, stopped at 7,715 on one runner and 8,345 on another with "unable to create native thread": the limit was the runner's cgroup process limit, not memory. Java virtual threads reached 1,000,000 on 23 OS threads.</p>
 <p class="site-block-paragraph">
-When you write concurrent code, the runtime either maps your tasks directly to operating system threads or manages them internally. The difference shows as soon as many tasks are alive at once: on our test runner, a Java program that tried to keep 100,000 platform threads alive failed after 7,715 of them, while a Go program kept 1,000,000 goroutines alive on 4 OS threads. Understanding what actually runs where, and why, lets you write scalable systems instead of bumping into hard resource walls.
+When you write concurrent code, the runtime either maps your tasks directly to operating system threads or manages them internally. The difference shows as soon as many tasks are alive at once: on our test runner, a Java program that tried to keep 100,000 platform threads alive failed after 7,715 of them, while a Go program kept 1,000,000 goroutines alive on 4 OS threads. Below we look at what runs where, and why, with the Go and Java programs we ran.
 </p>
 
 <h2>The Problem: OS Threads Are Expensive</h2>
@@ -87,7 +87,7 @@ When you call <code>go func()</code>, the runtime adds a new goroutine to a work
 <h2>Runnable Comparison: Go vs Java</h2>
 
 <p class="site-block-paragraph">
-Let's measure. Here is the Go program first published with this article: it spawns 100,000 goroutines that each sleep 100 ms, waits for them, and prints memory used.
+Let's measure. A simple test spawns 100,000 goroutines that each sleep 100 ms, waits for them, and prints memory used:
 </p>
 
 <pre><code class="language-go">package main
@@ -140,7 +140,7 @@ Total goroutines: 1
 </code></pre>
 
 <p class="site-block-paragraph">
-Over nine runs on two kinds of runner, Memory after was 41 to 53 MB and Time 229 to 305 ms, not the 21 MB and 101 ms first published here. Both numbers hide what a goroutine costs. Time includes the 100 ms sleep and the time to start them all. MemStats.Alloc counts heap objects only: goroutine stacks are counted in StackInuse, not in Alloc, and the second reading comes after wg.Wait, when every goroutine has already finished.
+Over nine runs on two kinds of runner, Memory after was 41 to 53 MB and Time 229 to 305 ms. Both numbers hide what a goroutine costs. Time includes the 100 ms sleep and the time to start them all. MemStats.Alloc counts heap objects only: goroutine stacks are counted in StackInuse, not in Alloc, and the second reading comes after wg.Wait, when every goroutine has already finished.
 </p>
 
 <p class="site-block-paragraph">
@@ -215,7 +215,7 @@ All 1,000,000 goroutines were alive at the same time on 4 OS threads. Each had a
 </p>
 
 <p class="site-block-paragraph">
-Now, the same attempt in Java, as first published:
+Now, the same attempt in Java:
 </p>
 
 <pre><code class="language-java">import java.lang.management.ManagementFactory;
@@ -281,7 +281,7 @@ Time: 8638 ms
 </code></pre>
 
 <p class="site-block-paragraph">
-In six runs it took 7.8 to 14.0 seconds and never threw: each thread sleeps only 100 ms, so most of them had finished before the last ones started. The OutOfMemoryError output first published here did not come from this program. To find the limit, every thread has to stay alive until all have started. This program does that, with platform threads or virtual ones:
+In six runs it took 7.8 to 14.0 seconds and never threw: each thread sleeps only 100 ms, so most of them had finished before the last ones started. To find the limit, every thread has to stay alive until all have started. This program does that, with platform threads or virtual ones:
 </p>
 
 <pre><code class="language-java">import java.nio.file.Files;
@@ -517,7 +517,7 @@ new peak: 2002 goroutines, heap 14 MB, stacks 6 MB
 </code></pre>
 
 <p class="site-block-paragraph">
-The highest count it sampled was 2,002 goroutines, with 14 MB of heap and 6 MB of stacks. That is about two per request in flight: net/http runs a goroutine for each connection, and while a handler runs, a second one that reads from the connection in the background. On the AMD runner the test took 1.411 s and the highest sample was 1,367 goroutines, 16 MB of heap and 6 MB of stacks. The version first published here guessed 50 to 100 MB of heap, and its server printed once a second, which missed most of a test that lasted under a second and a half: in two runs every line it printed said "Goroutines: 2", and in a third it caught 1,041 goroutines once. It also said a Java servlet container would struggle with this load; we did not test one, so that claim is gone.
+The highest count it sampled was 2,002 goroutines, with 14 MB of heap and 6 MB of stacks. That is about two per request in flight: net/http runs a goroutine for each connection, and while a handler runs, a second one that reads from the connection in the background. On the AMD runner the test took 1.411 s and the highest sample was 1,367 goroutines, 16 MB of heap and 6 MB of stacks.
 </p>
 
 <p class="site-block-paragraph">
@@ -553,8 +553,9 @@ True parallelism requires multiple cores, which requires multiple OS threads. A 
 
 <h3>Can C++ programs spawn goroutine-like tasks?</h3>
 <p class="site-block-paragraph">
-std::thread is tied to OS threads, so no. Some C++ libraries (like Boost.Fibers or Seastar) provide user-space task scheduling, but this is not in the standard library. For large-scale concurrency in C++, you typically use async I/O patterns or external libraries. More C, C++ and Go articles are in our <a href="/category/languages/">programming languages section</a>.
+std::thread is tied to OS threads, so no. Some C++ libraries (like Boost.Fibers or Seastar) provide user-space task scheduling, but this is not in the standard library. For large-scale concurrency in C++, the options are async I/O patterns or external libraries. More C, C++ and Go articles are in our <a href="/category/languages/">programming languages section</a>.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: the earlier version showed output its programs did not produce: 21 MB and 101 ms for the sleeping goroutines (we measured 41 to 53 MB and 229 to 305 ms), and an OutOfMemoryError from a Java program that never threw one in our runs. It guessed 50 to 100 MB of heap for the HTTP test (our highest goroutine sample had 14 MB) and said a Java servlet container would struggle with that load, which we did not test.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, Intel Xeon 6975P-C twice and AMD EPYC 7763 once, Go 1.27.4, Java 25); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://github.com/golang/go/blob/master/src/runtime/proc.go">Go runtime scheduler (runtime/proc.go)</a>: G, M and P; the global queue checked for fairness; work stealing</li><li><a href="https://pkg.go.dev/runtime#hdr-Environment_Variables">Go runtime environment variables (source: runtime/extern.go)</a>: GOMAXPROCS; threads blocked in system calls do not count against it</li><li><a href="https://pkg.go.dev/runtime#MemStats">Go runtime.MemStats (source: runtime/mstats.go)</a>: Alloc is heap objects; StackInuse is stack memory</li><li><a href="https://go.dev/doc/go1.14">Go 1.14 release notes</a>: goroutines are asynchronously preemptible; more signals</li><li><a href="https://go.dev/doc/go1.19">Go 1.19 release notes</a>: initial goroutine stacks based on the average stack usage</li><li><a href="https://github.com/golang/go/blob/master/src/runtime/stack.go">Go runtime stacks (runtime/stack.go)</a>: stackMin = 2048</li><li><a href="https://openjdk.org/jeps/444">JEP 444: Virtual Threads</a>: final in Java 21; stacks stored in the Java heap</li><li><a href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3), Linux manual page</a>: RLIMIT_STACK sets the default stack size of new threads</li><li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Linux cgroup v2 documentation</a>: pids.max, the hard limit on the number of processes</li><li><a href="https://github.com/golang/go/blob/master/src/net/http/server.go">Go net/http server (net/http/server.go)</a>: a goroutine per connection and a background read while a handler runs</li></ul>

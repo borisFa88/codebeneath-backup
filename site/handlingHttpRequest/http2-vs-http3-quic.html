@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP/2 vs HTTP/3 and QUIC: What Actually Changed | Code Beneath" />
 <meta name="twitter:description" content="HTTP/2 vs HTTP/3 and QUIC, measured in Go: a round trip saved per new connection, mixed results under packet loss, the CPU cost, and when to enable HTTP/3." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP/2 vs HTTP/3 and QUIC: What Actually Changed", "name": "HTTP/2 vs HTTP/3 and QUIC: What Actually Changed", "description": "HTTP/2 vs HTTP/3 and QUIC, measured in Go: a round trip saved per new connection, mixed results under packet loss, the CPU cost, and when to enable HTTP/3.", "url": "https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP/2 vs HTTP/3 and QUIC: What Actually Changed", "name": "HTTP/2 vs HTTP/3 and QUIC: What Actually Changed", "description": "HTTP/2 vs HTTP/3 and QUIC, measured in Go: a round trip saved per new connection, mixed results under packet loss, the CPU cost, and when to enable HTTP/3.", "url": "https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP/2 vs HTTP/3 and QUIC: What Actually Changed", "item": "https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -46,15 +46,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP/2 vs HTTP/3 and QUIC: What Actually Changed</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> in our tests on Linux, with Go's HTTP/2 and the quic-go library's HTTP/3, the win that held up was the handshake: a new connection plus one request took two round trips over HTTP/3 against three over HTTP/2 (102 ms against 152 ms at a 50 ms round trip), because QUIC sets up the transport and TLS 1.3 together. Under random packet loss the results were mixed: at 1% loss, ten 100 KB responses took about 1.5 s over HTTP/3 against 0.45 to 0.52 s over HTTP/2; at 5% loss HTTP/3 was 12 to 14% faster. A 200 MB download cost HTTP/3 1.7 to 1.9 times the CPU time.</p>
 <p class="site-block-paragraph">
-The jump from HTTP/1.1 to HTTP/2 solved the connection overhead problem by multiplexing many requests over a single TCP connection. But HTTP/2 inherited TCP's Achilles heel: when one packet is lost, all streams stall until the kernel retransmits. Enter HTTP/3, which swaps TCP for QUIC (a UDP-based protocol), making lost packets affect only the affected stream. Understanding HTTP/2 vs HTTP/3 and QUIC requires seeing the actual behavior: multiplexing works, but the head-of-line blocking problem is real, and QUIC's 0-RTT handshake has non-obvious tradeoffs. This article walks through the mechanics with one Go program that serves both protocols, the numbers it gave on two Linux machines, and what they mean for enabling HTTP/3.
-</p>
-
-<p class="site-block-paragraph">
-The version of this article first published here did not hold up when we ran it. Its demo called <code>nghttp2</code>, a command that does not exist (the nghttp2-client package installs the client as <code>nghttp</code>), against a live third-party server, with the packet-loss lines commented out. Its C server needed a libquiche package that Ubuntu does not have. And its latency table, presented as real-world measurements, named no source. All three are replaced below by code we ran and its output.
+The jump from HTTP/1.1 to HTTP/2 solved the connection overhead problem by multiplexing many requests over a single TCP connection. But HTTP/2 inherited TCP's Achilles heel: when one packet is lost, all streams stall until the kernel retransmits. Enter HTTP/3, which swaps TCP for QUIC (a UDP-based protocol), making lost packets affect only the affected stream. Multiplexing works, but the head-of-line blocking problem is real, and QUIC's 0-RTT handshake has tradeoffs that are easy to miss. Below are the mechanics, one Go program that serves both protocols, the numbers it gave on two Linux machines, and what they mean for enabling HTTP/3.
 </p>
 
 <h2>The HTTP/2 Multiplexing Win (and Its Hidden Cost)</h2>
@@ -274,7 +270,7 @@ func main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-The real issue: TCP hands the application nothing behind a lost segment until the retransmission arrives. Most losses are repaired by a fast retransmit once three duplicate ACKs arrive (RFC 5681), about one round trip later; when too few packets follow the lost one to produce them, TCP waits for its retransmission timeout, which starts at 1 second (RFC 6298). Streams 1, 3, and 7 are not blocked directly, but they cannot progress until the TCP connection recovers.
+The real issue: TCP hands the application nothing behind a lost segment until the retransmission arrives. A lost segment is repaired by a fast retransmit once three duplicate ACKs arrive (RFC 5681), about one round trip later; when too few packets follow the lost one to produce them, TCP waits for its retransmission timeout, which starts at 1 second (RFC 6298). Streams 1, 3, and 7 are not blocked directly, but they cannot progress until the TCP connection recovers.
 </p>
 
 <h2>Measuring HTTP/2 and HTTP/3 Side by Side</h2>
@@ -376,7 +372,7 @@ Here is the structural difference:
 <tr>
 <td>Transport</td>
 <td>TCP (kernel, ordered byte stream)</td>
-<td>QUIC (typically user-space, independent packets)</td>
+<td>QUIC (user space in quic-go, independent packets)</td>
 </tr>
 <tr>
 <td>Head-of-line blocking</td>
@@ -412,20 +408,6 @@ The hidden cost: 0-RTT data is not encrypted with the new connection's keys; it 
 
 <p class="site-block-paragraph">
 TLS gives no guarantee against replay between connections, so the defense is on the server: accept in early data only requests that are safe to repeat, and answer the rest with 425 (Too Early), which makes the client retry after the handshake (RFC 8470).
-</p>
-
-<p class="site-block-paragraph">
-The first version of this article showed a C server here, built on libquiche, and said it compiled with <code>apt-get install libquiche-dev</code> on Ubuntu. On Ubuntu 24.04 <code>apt-cache policy libquiche-dev</code> printed nothing, and the compiler could not find the header:
-</p>
-
-<pre><code class="language-bash">$ gcc -c orig/quiche_server.c -o /dev/null
-orig/quiche_server.c:4:10: fatal error: quiche.h: No such file or directory
-    4 | #include &lt;quiche.h&gt;
-      |          ^~~~~~~~~~
-</code></pre>
-
-<p class="site-block-paragraph">
-The code also never read or answered a QUIC packet, so we removed it; the Go program above serves real HTTP/3 with quic-go.
 </p>
 
 <h2>Real Latency: What We Measured Under Loss</h2>
@@ -521,7 +503,7 @@ Three things stand out. First, new connections: when the first packet of a TCP c
 </p>
 
 <p class="site-block-paragraph">
-The first version of this article showed a table here with HTTP/3 46% faster at 1% loss, and said the numbers came from CDNs and ISPs; it named none. What we measured compares two implementations, Linux kernel TCP and quic-go v0.66.0, on a simulated path; other QUIC stacks may behave differently, so measure your own.
+What we measured compares two implementations, Linux kernel TCP and quic-go v0.66.0, on a simulated path; other QUIC stacks may behave differently, so measure your own.
 </p>
 
 <h2>Stream Prioritization: HTTP/2 vs HTTP/3</h2>
@@ -531,7 +513,7 @@ Both HTTP/2 and HTTP/3 let you signal that stream A is more important than strea
 </p>
 
 <p class="site-block-paragraph">
-RFC 9218's own example: a style sheet blocks rendering, while inline images do not block rendering and get drawn incrementally, so they can share the bandwidth. These are signals only: servers can schedule responses by any means they choose. The Go example below, from the first version of this article, does not set priorities at all; it uses HTTP/2 server push.
+RFC 9218's own example: a style sheet blocks rendering, while inline images do not block rendering and get drawn incrementally, so they can share the bandwidth. These are signals only: servers can schedule responses by any means they choose. The Go example below does not set priorities at all; it shows HTTP/2 server push instead.
 </p>
 
 <pre><code class="language-go">
@@ -578,7 +560,7 @@ func main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-To test it locally: generate a self-signed cert (openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 1 -nodes -subj "/CN=localhost"; without <code>-subj</code> openssl stops to ask for the certificate's fields), run the Go server, and request /data. It compiled and ran as published with Go 1.27. curl showed the main resource over HTTP/2 and nothing of the push; nghttp shows the PUSH_PROMISE for /style.css and both responses:
+To test it locally: generate a self-signed cert (openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 1 -nodes -subj "/CN=localhost"; without <code>-subj</code> openssl stops to ask for the certificate's fields), run the Go server, and request /data. It compiled and ran with Go 1.27. curl showed the main resource over HTTP/2 and nothing of the push; nghttp shows the PUSH_PROMISE for /style.css and both responses:
 </p>
 
 <pre><code class="language-bash">$ curl --http2 https://localhost:8443/data --insecure
@@ -599,10 +581,10 @@ One correction to the code's comments: it is the server that pushes, not the cli
 For HTTP/3, you will need a third-party library. The quic-go package (github.com/quic-go/quic-go) is a QUIC implementation in pure Go, not a wrapper around libquiche, and its http3 package serves an ordinary http.Handler, as the program above does. The same handler served both protocols there; only the listener differs, UDP instead of TCP.
 </p>
 
-<h2>Connection Migration: A Killer Feature for Mobile</h2>
+<h2>Connection Migration for Mobile Clients</h2>
 
 <p class="site-block-paragraph">
-On a train, you move from 4G to WiFi. Your phone's IP address changes. With HTTP/2 over TCP, the connection dies. The browser must restart from zero: DNS, TCP handshake, TLS handshake, resend requests. With QUIC, the connection ID survives the IP/port change. The server recognizes your connection and continues seamlessly. This is connection migration, and it is one of QUIC's biggest wins for mobile users.
+On a train, you move from 4G to WiFi. Your phone's IP address changes. With HTTP/2 over TCP, the connection dies. The browser must restart from zero: DNS, TCP handshake, TLS handshake, resend requests. With QUIC, the connection ID survives the IP/port change. The server recognizes your connection and continues seamlessly. This is connection migration.
 </p>
 
 <p class="site-block-paragraph">
@@ -634,11 +616,11 @@ One practical gotcha: some corporate firewalls and proxies do not understand QUI
 <h2>Comparison: The Missing Nuance</h2>
 
 <p class="site-block-paragraph">
-Most articles stop at "QUIC is faster." But there are real edge cases:
+"QUIC is faster" is not the whole story. There are real edge cases:
 </p>
 
 <p class="site-block-paragraph">
-Middleboxes: Many corporate proxies and firewalls assume HTTP runs on TCP. QUIC breaks that assumption. A client behind such a network falls back to HTTP/2 without telling you (RFC 9308 explains why clients need that fallback), so count how many of your connections actually use HTTP/3.
+Middleboxes: Some corporate proxies and firewalls assume HTTP runs on TCP. QUIC breaks that assumption. A client behind such a network falls back to HTTP/2 without telling you (RFC 9308 explains why clients need that fallback), so count how many of your connections actually use HTTP/3.
 </p>
 
 <p class="site-block-paragraph">
@@ -686,7 +668,7 @@ Alt-Svc: h3=":443"; ma=2592000
 </code></pre>
 
 <p class="site-block-paragraph">
-Mistake 5: Not testing under loss. Run your client on a home WiFi network at 2.4GHz. You will see packet loss. Use netem (tc qdisc) to simulate and measure the impact, as above. In our runs the benefit that held up was the one without loss, the shorter handshake; under loss the result depended on the loss rate.
+Mistake 5: Not testing under loss. Use netem (tc qdisc) to simulate loss and measure the impact, as above. In our runs the benefit that held up was the one without loss, the shorter handshake; under loss the result depended on the loss rate.
 </p>
 
 <h2>FAQ</h2>
@@ -694,7 +676,7 @@ Mistake 5: Not testing under loss. Run your client on a home WiFi network at 2.4
 <h3>Does HTTP/3 require a port change?</h3>
 
 <p class="site-block-paragraph">
-No. QUIC can run on any UDP port, and HTTP/3 typically uses port 443 (same as HTTPS). Clients learn about it from the Alt-Svc header or from a DNS HTTPS record with <code>alpn=h3</code> (RFC 9460).
+No. QUIC can run on any UDP port, 443 included, the same number HTTPS uses over TCP. Clients learn about it from the Alt-Svc header or from a DNS HTTPS record with <code>alpn=h3</code> (RFC 9460).
 </p>
 
 <h3>Can I use HTTP/3 without TLS?</h3>
@@ -733,6 +715,7 @@ Mostly about idle connections. A NAT binding for UDP can expire after as little 
 Yes, alongside HTTP/2: nginx has supported it since 1.25.0, and quic-go served it in our tests. Not all clients support it, and not all networks pass UDP on port 443, which is why clients fall back to HTTP/2 (RFC 9308). Deploy it alongside HTTP/2 and measure. Do not make it your only transport option.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The demo first published here called nghttp2, a command that does not exist (the client is nghttp), and its C server needed a libquiche-dev package that Ubuntu 24.04 does not have. The latency table it showed, with HTTP/3 46% faster at 1% loss, named no source; in our runs at 1% loss, ten parallel 100 KB responses took about three times as long over HTTP/3.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, quic-go v0.66.0; an AMD EPYC 9V45 and an AMD EPYC 7763); the commands are shown with each result. More on HTTP in our <a href="/category/http/">HTTP request articles</a>, including <a href="/handlingHttpRequest/rest-vs-grpc.html">REST vs gRPC</a>, which runs over HTTP/2. The protocol and library behavior is documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc9000">RFC 9000: QUIC</a>: streams without data in a lost packet keep going; connection IDs; packet header bits</li><li><a href="https://www.rfc-editor.org/rfc/rfc9001">RFC 9001: Using TLS to Secure QUIC</a>: QUIC is secured with TLS 1.3; how a server refuses 0-RTT</li><li><a href="https://www.rfc-editor.org/rfc/rfc9002">RFC 9002: QUIC Loss Detection and Congestion Control</a>: 333 ms initial RTT; initial window of about 10 packets; per-path congestion control</li><li><a href="https://www.rfc-editor.org/rfc/rfc9114">RFC 9114: HTTP/3</a>: relies on QUIC for confidentiality; Alt-Svc discovery</li><li><a href="https://www.rfc-editor.org/rfc/rfc8446#section-2.3">RFC 8446, section 2.3: 0-RTT data</a>: keys from the PSK, not forward secret, no replay protection</li><li><a href="https://www.rfc-editor.org/rfc/rfc8470">RFC 8470: Using Early Data in HTTP</a>: replay risk and 425 (Too Early)</li><li><a href="https://www.rfc-editor.org/rfc/rfc9113#section-5.3.2">RFC 9113, section 5.3.2</a>: HTTP/2 priority signals deprecated; HTTP/2 with prior knowledge</li><li><a href="https://www.rfc-editor.org/rfc/rfc9218">RFC 9218: Extensible Prioritization Scheme for HTTP</a>: urgency 0 to 7 and incremental, for HTTP/2 and HTTP/3</li><li><a href="https://www.rfc-editor.org/rfc/rfc9220">RFC 9220: Bootstrapping WebSockets with HTTP/3</a>: WebSockets over HTTP/3</li><li><a href="https://www.rfc-editor.org/rfc/rfc6298">RFC 6298</a>: TCP's initial retransmission timeout of 1 second</li><li><a href="https://www.rfc-editor.org/rfc/rfc5681">RFC 5681</a>: fast retransmit after 3 duplicate ACKs</li><li><a href="https://www.rfc-editor.org/rfc/rfc6928">RFC 6928</a>: TCP initial window of 10 segments</li><li><a href="https://www.rfc-editor.org/rfc/rfc7838">RFC 7838: HTTP Alternative Services</a>: the ma (freshness) parameter</li><li><a href="https://www.rfc-editor.org/rfc/rfc9460">RFC 9460: SVCB and HTTPS DNS records</a>: alpn=h3 in an HTTPS record</li><li><a href="https://www.rfc-editor.org/rfc/rfc9308">RFC 9308: Applicability of QUIC</a>: UDP NAT bindings may expire after 30 seconds; fallback; PING</li><li><a href="https://github.com/quic-go/quic-go">quic-go</a>: a QUIC implementation in pure Go</li><li><a href="https://github.com/quic-go/quic-go/blob/v0.66.0/internal/congestion/reno_sender.go">quic-go v0.66.0: reno_sender.go</a>: initial congestion window of 32 packets</li><li><a href="https://github.com/quic-go/quic-go/blob/v0.66.0/internal/protocol/params.go">quic-go v0.66.0: params.go</a>: initial packet size of 1280 bytes</li><li><a href="https://github.com/quic-go/quic-go/blob/v0.66.0/internal/utils/rtt_stats.go">quic-go v0.66.0: rtt_stats.go</a>: initial RTT of 100 ms</li><li><a href="https://github.com/quic-go/quic-go/blob/v0.66.0/internal/udp/conn_linux.go">quic-go v0.66.0: conn_linux.go</a>: QUIC_GO_DISABLE_GSO</li><li><a href="https://quic-go.net/docs/quic/optimizations/">quic-go documentation: optimizations</a>: raise the UDP buffer limits</li><li><a href="https://github.com/torvalds/linux/blob/master/include/net/tcp.h">Linux source: include/net/tcp.h</a>: TCP_INIT_CWND 10</li><li><a href="https://man7.org/linux/man-pages/man8/ip-route.8.html">ip-route(8)</a>: initcwnd is counted in segments of the connection's MSS</li><li><a href="https://man7.org/linux/man-pages/man8/tc-netem.8.html">tc-netem(8)</a>: delay and loss</li><li><a href="https://nginx.org/en/docs/quic.html">nginx: QUIC and HTTP/3</a>: supported since 1.25.0</li><li><a href="https://developer.chrome.com/blog/removing-push">Chrome for Developers: Removing HTTP/2 Server Push</a>: off by default in Chrome 106</li><li><a href="https://pkg.go.dev/crypto/tls#Config">Go crypto/tls: Config.KeyLogWriter</a>: TLS secrets for Wireshark</li></ul>

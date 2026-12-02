@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern | Code Beneath" />
 <meta name="twitter:description" content="Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "description": "Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code.", "url": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "description": "Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code.", "url": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "item": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,13 +47,13 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
-<strong>Short answer:</strong> a descriptor is an object on a class whose type defines <code>__get__</code> (and optionally <code>__set__</code> or <code>__delete__</code>); Python calls it when the attribute is read. For lazy caching, a descriptor with only <code>__get__</code> that stores the result in <code>instance.__dict__</code> under its own name computes once, because on later reads the instance dictionary wins. <code>functools.cached_property</code> (Python 3.8+) does exactly this. On our runner (Python 3.12.3) a cached read cost 28 to 31 ns, against 14 ns for a plain attribute and 40 ns for an @property. The TTL example first published here stopped with a TypeError before it could run; the fixed version is below.
+<strong>Short answer:</strong> a descriptor is an object on a class whose type defines <code>__get__</code> (and optionally <code>__set__</code> or <code>__delete__</code>); Python calls it when the attribute is read. For lazy caching, a descriptor with only <code>__get__</code> that stores the result in <code>instance.__dict__</code> under its own name computes once, because on later reads the instance dictionary wins. <code>functools.cached_property</code> (Python 3.8+) does exactly this. On our runner (Python 3.12.3) a cached read cost 28 to 31 ns, against 14 ns for a plain attribute and 40 ns for an @property.
 </p>
 <p class="site-block-paragraph">
-Python's descriptor protocol is a low-level mechanism that powers properties, methods, classmethod and staticmethod. Understanding it lets you build reusable lazy-loading wrappers that cache expensive computations and defer work until a value is actually needed. A python descriptor protocol example with lazy evaluation caching will teach you what happens beneath the decorator syntax and show you when descriptors beat the simpler @property decorator.
+Python's descriptor protocol is a low-level mechanism that powers properties, methods, classmethod and staticmethod. Understanding it lets you build reusable lazy-loading wrappers that cache expensive computations and defer work until a value is actually needed. The examples below, run on our runner, show what happens beneath the decorator syntax and how a caching descriptor compares with the simpler @property decorator.
 </p>
 
 <h2>What the Descriptor Protocol Actually Is</h2>
@@ -223,7 +223,7 @@ This works fine for a single property. But if you need lazy caching on ten prope
 <h2>The Critical Gotcha: Descriptor Binding and Instance vs. Class Access</h2>
 
 <p class="site-block-paragraph">
-There is a subtle but important behavior: when you access a descriptor through the class (not an instance), the <code>instance</code> parameter in <code>__get__</code> is <code>None</code>. Many developers miss this. Here is the gotcha in action:
+There is a subtle but important behavior: when you access a descriptor through the class (not an instance), the <code>instance</code> parameter in <code>__get__</code> is <code>None</code>. Here is the gotcha in action:
 </p>
 
 <pre><code class="language-python">class BuggyDescriptor:
@@ -274,7 +274,7 @@ On the instance it works; on the class, <code>instance</code> is <code>None</cod
 <h2>Descriptor with TTL: Time-Based Cache Expiration</h2>
 
 <p class="site-block-paragraph">
-In real production systems, you often need a cache that expires. Here is a descriptor that recomputes the value if the cache is older than a specified number of seconds:
+Sometimes a cached value has to expire. Here is a descriptor that recomputes the value if the cache is older than a specified number of seconds:
 </p>
 
 <pre><code class="language-python">import time
@@ -353,7 +353,7 @@ Fetching user 42 from API...
 </code></pre>
 
 <p class="site-block-paragraph">
-The second read comes from the cache; after 6 seconds the 5 second TTL has expired, and the API is called again. The value and its timestamp are stored under separate keys that are not the attribute's own name, so Python calls <code>__get__</code> on every read, and <code>__get__</code> can check the age. The age comes from <code>time.monotonic()</code>, which system clock updates do not affect. The version first published here applied the descriptor as <code>@CachedProperty(lambda self: self._fetch_user(), ttl=5)</code>: that builds a CachedProperty and then calls it with the method, and Python stopped at the class definition with "TypeError: 'CachedProperty' object is not callable". The small decorator factory <code>cached_property(ttl=5)</code> above fixes that. The first version also treated a cached <code>None</code> as missing; the fixed one checks the timestamp instead.
+The second read comes from the cache; after 6 seconds the 5 second TTL has expired, and the API is called again. The value and its timestamp are stored under separate keys that are not the attribute's own name, so Python calls <code>__get__</code> on every read, and <code>__get__</code> can check the age. The age comes from <code>time.monotonic()</code>, which system clock updates do not affect. CachedProperty cannot be applied with arguments directly: <code>@CachedProperty(lambda self: self._fetch_user(), ttl=5)</code> builds a CachedProperty and then calls it with the method, and Python stops at the class definition with "TypeError: 'CachedProperty' object is not callable". The small decorator factory <code>cached_property(ttl=5)</code> above takes the TTL instead. The descriptor checks the timestamp, not the value, so a cached <code>None</code> counts as cached too.
 </p>
 
 <h2>Use Case: ORM-Like Lazy Loading of Related Objects</h2>
@@ -639,7 +639,7 @@ Yes, absolutely. Our CachedProperty example already does this: it returns a fres
 <h3>How do descriptors interact with @staticmethod and @classmethod?</h3>
 
 <p class="site-block-paragraph">
-Both @staticmethod and @classmethod are themselves descriptors. @staticmethod.__get__ returns the wrapped function unchanged. @classmethod.__get__ returns a bound method with the class as the first argument. You can nest them with custom descriptors, but it gets complex. For most use cases, pick one pattern and stick with it.
+Both @staticmethod and @classmethod are themselves descriptors. @staticmethod.__get__ returns the wrapped function unchanged. @classmethod.__get__ returns a bound method with the class as the first argument. You can nest them with custom descriptors, but it gets complex. Pick one pattern and stick with it.
 </p>
 
 <h3>Can I delete a descriptor-cached value to force recomputation?</h3>
@@ -691,6 +691,7 @@ computing total
 The CachedProperty with a TTL stores its value under other keys, so it would need its own <code>__delete__</code>, or a method like invalidate(), that removes them. For blocking calls inside async code, see <a href="/nonJava/python-asyncio-run-in-executor-threading.html">when to use asyncio run_in_executor</a>, measured the same way; for how Python compares with Java and C++, see <a href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++</a>. More Python, Go, Java and C++ internals are in our <a href="/category/languages/">programming languages articles</a>.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The TTL example in the earlier version did not run (Python stopped at the class definition with a TypeError), and it treated a cached None as missing.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">
 The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Python 3.12.3); the commands are shown with each result. The behavior they show is documented here:

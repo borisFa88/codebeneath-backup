@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="TLS and mTLS Handshake Explained With a Runnable Example | Code Beneath" />
 <meta name="twitter:description" content="TLS and mTLS handshake explained with a Go server and client that run as shown, the TLS 1.3 messages from openssl s_client, and the SAN and ClientCAs pitfalls." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TLS and mTLS Handshake Explained With a Runnable Example", "name": "TLS and mTLS Handshake Explained With a Runnable Example", "description": "TLS and mTLS handshake explained with a Go server and client that run as shown, the TLS 1.3 messages from openssl s_client, and the SAN and ClientCAs pitfalls.", "url": "https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TLS and mTLS Handshake Explained With a Runnable Example", "name": "TLS and mTLS Handshake Explained With a Runnable Example", "description": "TLS and mTLS handshake explained with a Go server and client that run as shown, the TLS 1.3 messages from openssl s_client, and the SAN and ClientCAs pitfalls.", "url": "https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TLS and mTLS Handshake Explained With a Runnable Example", "item": "https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -46,15 +46,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">TLS and mTLS Handshake Explained With a Runnable Example</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> in TLS 1.3, mutual TLS adds three messages to the handshake: the server's CertificateRequest and the client's Certificate and CertificateVerify, all sent encrypted. In Go, set <code>ClientAuth: tls.RequireAndVerifyClientCert</code> and <code>ClientCAs</code> to your CA, and give the server certificate a Subject Alternative Name for every name or IP clients dial: Go has not used the CN as a host name since 1.15. On loopback, a full mutual handshake took 1.1 to 1.3 ms longer than a one-way one in our runs.</p>
 <p class="site-block-paragraph">
-A TLS handshake happens every time your browser connects to an HTTPS site. A mutual TLS or mTLS handshake is the same process, except the server also verifies the client's certificate. Most developers understand the concept but struggle when building systems that require mTLS authentication, because they've never seen what actually crosses the wire. This article walks through a real mTLS handshake, message by message, with openssl s_client, then a Go server and client; every output below is from running them.
-</p>
-
-<p class="site-block-paragraph">
-The version of this article first published here did not run as written: its Python server never turned TLS on, its Go server did not compile, and its certificates had no Subject Alternative Name, so once the server did compile, its Go client refused to connect. The code below is the fixed version, and each failure is shown where it happens.
+Your browser runs a TLS handshake when it connects to an HTTPS site. A mutual TLS (mTLS) handshake is the same process, except the server also verifies the client's certificate. Below we follow a real mTLS handshake message by message with openssl s_client, to see what actually crosses the wire, and then build a Go server and client; every output is from running them.
 </p>
 
 <h2>Why mTLS Matters</h2>
@@ -70,7 +66,7 @@ Before we look at mTLS specifically, let's trace a standard TLS 1.3 handshake. T
 </p>
 
 <p class="site-block-paragraph">
-In mTLS the server also sends a CertificateRequest, right after EncryptedExtensions, and the client answers with its own Certificate and a CertificateVerify before its Finished; the server then checks that certificate against the CAs it accepts. In TLS 1.3 all of this is encrypted, the client's certificate included: RFC 8446 marks every handshake message after the ServerHello as protected. The first version of this article said the handshake stays in plaintext until Finished. That was true of TLS 1.2, not of the TLS 1.3 that every connection below negotiated.
+In mTLS the server also sends a CertificateRequest, right after EncryptedExtensions, and the client answers with its own Certificate and a CertificateVerify before its Finished; the server then checks that certificate against the CAs it accepts. In TLS 1.3 all of this is encrypted, the client's certificate included: RFC 8446 marks every handshake message after the ServerHello as protected. In TLS 1.2 the handshake stays in plaintext until Finished; every connection below negotiated TLS 1.3.
 </p>
 
 <h2>Seeing the Handshake with openssl s_client</h2>
@@ -116,7 +112,7 @@ with socketserver.TCPServer(("127.0.0.1", PORT), MyHTTPSHandler) as httpd:
 </code></pre>
 
 <p class="site-block-paragraph">
-The line that matters is <code>context.wrap_socket</code>: Python's documentation says SSL sockets must be created with it. The server first published here loaded the certificate into a context and never wrapped the socket, so it spoke plain HTTP on port 8443. openssl could not find TLS there, and a plain HTTP request was answered:
+The line that matters is <code>context.wrap_socket</code>: Python's documentation says SSL sockets must be created with it. Without it, a server that loads the certificate into a context still speaks plain HTTP on port 8443. In our run, openssl could not find TLS there, and a plain HTTP request was answered:
 </p>
 
 <pre><code class="language-bash">$ openssl s_client -connect 127.0.0.1:8443 -servername localhost -showcerts &lt; /dev/null
@@ -130,7 +126,7 @@ Hello from HTTPS
 </code></pre>
 
 <p class="site-block-paragraph">
-Run the fixed server in one terminal:
+Run the server in one terminal:
 </p>
 
 <pre><code class="language-bash">
@@ -215,7 +211,7 @@ openssl x509 -req -days 365 -in client.csr \
 </code></pre>
 
 <p class="site-block-paragraph">
-The six files that matter: ca.key, ca.crt (the CA), server.key, server.crt (server credentials), and client.key, client.crt (client credentials). The two small <code>.ext</code> files are what the first version of these commands lacked: they give the server certificate Subject Alternative Names for <code>localhost</code> and <code>127.0.0.1</code>, and mark each certificate for server or client use. Check the server's names:
+The six files that matter: ca.key, ca.crt (the CA), server.key, server.crt (server credentials), and client.key, client.crt (client credentials). The two small <code>.ext</code> files give the server certificate Subject Alternative Names for <code>localhost</code> and <code>127.0.0.1</code>, and mark each certificate for server or client use. Check the server's names:
 </p>
 
 <pre><code class="language-bash">$ openssl x509 -in server.crt -noout -ext subjectAltName
@@ -225,7 +221,7 @@ vet and build ok
 </code></pre>
 
 <p class="site-block-paragraph">
-The certificates made by the published commands had none ("No extensions in certificate"), and the Go client below rejects a server certificate without them.
+Made without the <code>.ext</code> files, the certificates have none ("No extensions in certificate"), and the Go client below rejects a server certificate without them.
 </p>
 
 <h2>mTLS Server and Client in Go</h2>
@@ -363,16 +359,7 @@ You connected with certificate serial: 34113338690154217799022375585472200151198
 </code></pre>
 
 <p class="site-block-paragraph">
-The handshake succeeded. The versions first published here did not get this far. The server did not compile, and it read files with <code>io/ioutil</code>, deprecated since Go 1.16:
-</p>
-
-<pre><code class="language-bash">$ go run mtls_server.go
-# command-line-arguments
-./mtls_server.go:9:2: "net" imported and not used
-</code></pre>
-
-<p class="site-block-paragraph">
-With that import removed, the server started, and the published client, given the certificates from the published commands, refused it, as did curl:
+The handshake succeeded. Both programs read the files with <code>os.ReadFile</code>; <code>io/ioutil</code> is deprecated since Go 1.16. With certificates made without the <code>.ext</code> files, a Go client refused to connect, and so did curl:
 </p>
 
 <pre><code class="language-bash">$ go run mtls_client.go
@@ -410,7 +397,7 @@ Verify return code: 0 (ok)
 </code></pre>
 
 <p class="site-block-paragraph">
-Ten handshake messages. The server's CertificateRequest comes right after EncryptedExtensions, and the client's Certificate and CertificateVerify go out before its Finished. OpenSSL 3.0 lists the CA names the server accepts under "Acceptable client certificate CA names"; the "Client certificate requested" line that the first version of this article told you to look for is not in its output.
+Ten handshake messages. The server's CertificateRequest comes right after EncryptedExtensions, and the client's Certificate and CertificateVerify go out before its Finished. OpenSSL 3.0 lists the CA names the server accepts under "Acceptable client certificate CA names"; its output has no "Client certificate requested" line.
 </p>
 
 <h2>What Happens If the Client Has No Certificate</h2>
@@ -486,7 +473,7 @@ The client finishes its side of the handshake, so openssl still reports "Verify 
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mixing up RootCAs and ClientCAs.</strong> In a client, RootCAs is for verifying the server's certificate. In a server, ClientCAs is for verifying the client's certificate. They often contain the same CA cert, but the role is different.
+<strong>Mixing up RootCAs and ClientCAs.</strong> In a client, RootCAs is for verifying the server's certificate. In a server, ClientCAs is for verifying the client's certificate. In the examples above both hold the same CA certificate, but the roles differ.
 </p>
 
 <p class="site-block-paragraph">
@@ -498,7 +485,7 @@ The client finishes its side of the handshake, so openssl still reports "Verify 
 </p>
 
 <p class="site-block-paragraph">
-<strong>Not understanding the CN vs. SANs issue.</strong> Go has not treated the CommonName (CN) as a host name since Go 1.15, and RFC 9525 no longer allows identifying a service by its CN; use Subject Alternative Names (SANs). The certificates first published here had only a CN, and Go's client refused them: "x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs". Add every name and IP your clients dial as a SAN, as <code>gen_ca.sh</code> above does.
+<strong>Not understanding the CN vs. SANs issue.</strong> Go has not treated the CommonName (CN) as a host name since Go 1.15, and RFC 9525 no longer allows identifying a service by its CN; use Subject Alternative Names (SANs). With certificates that had only a CN, Go's client refused the server: "x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs". Add every name and IP your clients dial as a SAN, as <code>gen_ca.sh</code> above does.
 </p>
 
 <h2>Integration with Token-Based Security</h2>
@@ -510,7 +497,7 @@ mTLS and token-based authentication are complementary. mTLS secures the transpor
 <h2>Common Pitfalls with Certificate Management</h2>
 
 <p class="site-block-paragraph">
-In a real system, managing certificates securely is critical. Never commit private keys to version control. Treat them like passwords. See <a href="/programmerStories/linux-how-to-manage-the-password-safety.html">managing password safety on Linux</a> for best practices on securing sensitive files. The same principles apply to certificate keys.
+Never commit private keys to version control. Treat them like passwords. See <a href="/programmerStories/linux-how-to-manage-the-password-safety.html">managing password safety on Linux</a> for best practices on securing sensitive files. The same principles apply to certificate keys.
 </p>
 
 <h2>What Happens Inside the Handshake</h2>
@@ -533,7 +520,7 @@ Here's the step-by-step message flow for mTLS:
 </ol>
 
 <p class="site-block-paragraph">
-This is the order the <code>-msg</code> output above shows. The first version of this article listed ServerKeyExchange, ServerHelloDone and ClientKeyExchange as well: those are TLS 1.2 messages (RFC 5246), and a TLS 1.3 handshake does not send them.
+This is the order the <code>-msg</code> output above shows. The list has no ServerKeyExchange, ServerHelloDone or ClientKeyExchange: those are TLS 1.2 messages (RFC 5246), and a TLS 1.3 handshake does not send them.
 </p>
 
 <p class="site-block-paragraph">
@@ -702,14 +689,14 @@ On loopback, with RSA 2048 keys, a mutual handshake took 1.1 to 1.3 ms longer th
 
 <h2>FAQ</h2>
 
-<h3>Why is mTLS needed if I'm already using TLS for HTTPS?</h3>
+<h3>Why is mTLS needed if I am already using TLS for HTTPS?</h3>
 <p class="site-block-paragraph">
-Standard HTTPS proves the server's identity to the client. mTLS also proves the client's identity to the server. In a public website, you don't need to verify the client because millions of strangers visit. In a private network of microservices, you want each service to authenticate itself. mTLS is a control boundary: only services with valid certificates can connect.
+Standard HTTPS proves the server's identity to the client. mTLS also proves the client's identity to the server. In a public website, you don't need to verify the client because anyone can visit. In a private network of microservices, you want each service to authenticate itself. mTLS is a control boundary: only services with valid certificates can connect.
 </p>
 
 <h3>Can I use self-signed certificates with mTLS?</h3>
 <p class="site-block-paragraph">
-Yes, as shown in this article. For production, you typically run your own CA (private CA) or use a tool like cert-manager to manage certificates. Self-signed certificates are fine for development and testing.
+Yes: the CA above is self-signed. For production, you can run your own CA (private CA) or use a tool like cert-manager to manage certificates. Self-signed certificates are fine for development and testing.
 </p>
 
 <h3>How do I know if a connection is using mTLS?</h3>
@@ -724,18 +711,19 @@ RequestClientCert means "ask the client for a certificate, but allow the handsha
 
 <h3>Can I verify the client certificate's CN instead of relying on the CA pool?</h3>
 <p class="site-block-paragraph">
-Not recommended. Always verify using the CA chain (ClientCAs pool). If you manually check the CN, you bypass Go's robust certificate validation logic and can introduce vulnerabilities. Trust the standard library's verification, and check names on top of it if you need to. For the same checks in Java, see <a href="/programmerStories/java-x509-certificate-parsing-validation.html">reading and validating X.509 certificates in Java</a>.
+Not recommended. Verify with the CA chain (the ClientCAs pool). If you check only the CN, you skip Go's certificate validation and can introduce vulnerabilities. Trust the standard library's verification, and check names on top of it if you need to. For the same checks in Java, see <a href="/programmerStories/java-x509-certificate-parsing-validation.html">reading and validating X.509 certificates in Java</a>.
 </p>
 
 <h3>How do I handle certificate expiration?</h3>
 <p class="site-block-paragraph">
-Monitor certificate expiration dates and rotate them before they expire. In Kubernetes, cert-manager automates this. For manual systems, set a calendar reminder 30 days before expiration. When you rotate, generate new certificates, deploy them to your services, and restart the services to pick up the new certificates.
+Monitor certificate expiration dates and rotate them before they expire. In Kubernetes, cert-manager automates this. For manual systems, set a reminder well before the expiry date. When you rotate, generate new certificates, deploy them to your services, and restart the services to pick up the new certificates.
 </p>
 
 <h3>Is mTLS the same as mutual authentication?</h3>
 <p class="site-block-paragraph">
 mTLS is mutual authentication at the transport layer using certificates. There are other forms of mutual authentication (API keys, OAuth) at the application layer. mTLS specifically refers to mutual certificate-based TLS.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The Python server first published here never turned TLS on, the Go server did not compile (an unused net import), and the certificates had no Subject Alternative Name, so the Go client refused to connect. The article also said the handshake stays in plaintext until Finished, which holds for TLS 1.2, not TLS 1.3, and listed TLS 1.2 messages in the TLS 1.3 handshake.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Go 1.27.4, Python 3.12.3, OpenSSL 3.0.13, curl 8.5.0); the commands are shown with each result. More on certificates and keys in our <a href="/category/security/">security articles</a>. The protocol and API behavior is documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc8446#section-2">RFC 8446, section 2: TLS 1.3 handshake</a>: the message flow; everything after ServerHello is protected; alert 116</li><li><a href="https://www.rfc-editor.org/rfc/rfc5246#section-7.3">RFC 5246, section 7.3: TLS 1.2 handshake</a>: ServerKeyExchange, ServerHelloDone and ClientKeyExchange</li><li><a href="https://pkg.go.dev/crypto/tls#ClientAuthType">Go crypto/tls</a>: ClientAuthType, ClientCAs, RootCAs, VerifiedChains, InsecureSkipVerify</li><li><a href="https://github.com/golang/go/blob/master/src/crypto/tls/handshake_server.go">Go source: crypto/tls/handshake_server.go</a>: ClientCAs become the roots for the client certificate check</li><li><a href="https://pkg.go.dev/crypto/x509#VerifyOptions">Go crypto/x509: VerifyOptions</a>: no roots means the system roots</li><li><a href="https://go.dev/doc/go1.15#commonname">Go 1.15 release notes</a>: the CommonName is no longer used as a host name</li><li><a href="https://www.rfc-editor.org/rfc/rfc9525">RFC 9525</a>: a service is no longer identified by its CN</li><li><a href="https://pkg.go.dev/io/ioutil">Go io/ioutil</a>: deprecated since Go 1.16</li><li><a href="https://docs.python.org/3/library/ssl.html#ssl.SSLContext.wrap_socket">Python ssl: SSLContext.wrap_socket</a>: SSL sockets are created with wrap_socket</li><li><a href="https://docs.openssl.org/3.0/man1/openssl-s_client/">openssl-s_client, OpenSSL 3.0</a>: -msg shows every protocol message</li><li><a href="https://linkerd.io/2-edge/features/automatic-mtls/">Linkerd: automatic mTLS</a>: on by default between meshed pods</li><li><a href="https://istio.io/latest/docs/concepts/security/">Istio security concepts</a>: mutual TLS authentication</li></ul>

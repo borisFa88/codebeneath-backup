@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Golang Defer Order and Stack Unwinding: Execution Gotchas Explained | Code Beneath" />
 <meta name="twitter:description" content="Understand golang defer execution order multiple defer statements: LIFO stack unwinding, panic handling, and resource cleanup patterns with runnable code examples." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained", "name": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained", "description": "Understand golang defer execution order multiple defer statements: LIFO stack unwinding, panic handling, and resource cleanup patterns with runnable code examples.", "url": "https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained", "name": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained", "description": "Understand golang defer execution order multiple defer statements: LIFO stack unwinding, panic handling, and resource cleanup patterns with runnable code examples.", "url": "https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Golang Defer Order and Stack Unwinding: Execution Gotchas Explained", "item": "https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Golang Defer Order and Stack Unwinding: Execution Gotchas Explained</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph cb-short-answer"><strong>Short answer:</strong> Go runs deferred calls when the surrounding function returns, in reverse order (last in, first out), and also while a panic unwinds the stack. The arguments of a deferred call are evaluated when the defer statement runs; a deferred closure reads its variables only when it finally runs. Defers inside a loop all wait for the function to return, so open files pile up. The cost is small: with Go 1.27.4 a mutex unlock took 6.1 ns with defer against 5.3 ns called directly, while the same defer inside a loop took 28.4 ns.</p>
 <p class="site-block-paragraph">
-Go's defer statement is powerful for cleanup, but golang defer execution order multiple defer statements follow a Last-In-First-Out (LIFO) stack that catches many engineers off guard. Unlike finally blocks in languages such as Java, deferred functions execute in reverse order of declaration, and that order becomes critical when managing file handles, database connections, or locks. Understanding how the defer stack unwinds, especially when panics occur, is the difference between a resource leak and bulletproof cleanup code.
+Go's defer statement schedules a call to run when the surrounding function returns. With several defer statements in one function, the calls run in Last-In-First-Out (LIFO) order: the last one you write runs first. A Java finally block belongs to its own try block; a defer belongs to the whole function, and the order of the defers matters when you close file handles, release database connections, or unlock mutexes. The examples below show that order, what happens to it when a panic unwinds the stack, and the loop mistake that keeps files open.
 </p>
 
 <h2>The Defer Stack: LIFO Execution Model</h2>
@@ -93,7 +93,7 @@ This LIFO order is not accidental. It mirrors how a call stack unwinds. If you a
 <h2>Resource Cleanup: A Real-World Pattern</h2>
 
 <p class="site-block-paragraph">
-The most common use case is opening multiple resources and ensuring they close in the correct order. Consider opening a file, then a gzip reader, then scanning lines:
+When you open several resources, they need to close in the correct order. Consider opening a file, then a gzip reader, then scanning lines:
 </p>
 
 <pre><code class="language-go">package main
@@ -458,7 +458,7 @@ Java's finally is scoped to a try block, whereas Go's defer is scoped to the enc
 </p>
 
 <p class="site-block-paragraph">
-4. Panicking inside a defer without recovering: If a deferred function panics, it will cause the entire program to crash if no higher-level recover() catches it. Always guard panicky operations.
+4. Panicking inside a defer without recovering: If a deferred function panics, it will cause the entire program to crash if no higher-level recover() catches it. Guard operations that can panic.
 </p>
 
 <p class="site-block-paragraph">

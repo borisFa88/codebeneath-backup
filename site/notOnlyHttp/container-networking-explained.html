@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="How Container Networking Works: From veth to the Bridge | Code Beneath" />
 <meta name="twitter:description" content="Learn how docker container networking works by building a veth pair and bridge manually with ip commands. See the kernel primitives Docker automates." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How Container Networking Works: From veth to the Bridge", "name": "How Container Networking Works: From veth to the Bridge", "description": "Learn how docker container networking works by building a veth pair and bridge manually with ip commands. See the kernel primitives Docker automates.", "url": "https://codebeneath.com/notOnlyHttp/container-networking-explained.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/container-networking-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How Container Networking Works: From veth to the Bridge", "name": "How Container Networking Works: From veth to the Bridge", "description": "Learn how docker container networking works by building a veth pair and bridge manually with ip commands. See the kernel primitives Docker automates.", "url": "https://codebeneath.com/notOnlyHttp/container-networking-explained.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/container-networking-explained.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "How Container Networking Works: From veth to the Bridge", "item": "https://codebeneath.com/notOnlyHttp/container-networking-explained.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,13 +47,13 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">How Container Networking Works: From veth to the Bridge</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
 <strong>Short answer:</strong> a container's network is a network namespace joined to the host by a veth pair. The host end of the pair is plugged into a bridge that holds the gateway address, and NAT rules let traffic out. We built that by hand with ip and iptables on a Linux machine running Docker 28.0.4, and both directions worked, with pings under 0.07 ms. Docker's own container got the same pieces: 172.17.0.2/16, a veth whose host end sits on docker0, and a MASQUERADE rule for 172.17.0.0/16. Three things decide whether a hand-made setup works: the commands need root, the bridge needs a subnet nothing else uses, and on a Docker host the FORWARD chain drops forwarded packets until you accept them.
 </p>
 <p class="site-block-paragraph">
-When you run a Docker container, you assume the network just works. A container gets an IP, you can reach it from the host, and you don't think about the mechanics. But understanding how docker container networking works is essential if you want to debug network issues, build custom networks, or understand why your container can't reach a service. The magic is not magic at all: it is virtual ethernet devices, kernel bridges, network namespaces, and some iptables rules. This article strips away the Docker abstraction and builds a bridge and veth pair by hand with the <code>ip</code> and <code>iptables</code> commands, runs every step, and compares the result with what Docker set up on the same machine.
+When you run a Docker container, you assume the network just works. A container gets an IP, you can reach it from the host, and you don't think about the mechanics. To debug a container that cannot reach a service, or to build a custom network, you need those mechanics, and they are not magic: virtual ethernet devices, kernel bridges, network namespaces, and some iptables rules. Below we strip away the Docker abstraction, build a bridge and a veth pair by hand with the <code>ip</code> and <code>iptables</code> commands, run every step, and compare the result with what Docker set up on the same machine.
 </p>
 
 <h2>The Problem: Why Containers Need Special Networking</h2>
@@ -73,7 +73,7 @@ A veth pair is a Linux kernel mechanism that creates two virtual network interfa
 </p>
 
 <p class="site-block-paragraph">
-Let us create a veth pair by hand. Every script in this article needs root: run as a normal user, the first command fails with "RTNETLINK answers: Operation not permitted". We ran each one with sudo bash on a GitHub Actions runner in November 2026 (Ubuntu 24.04, kernel 7.0, iproute2 6.1.0, Docker 28.0.4 installed), in order, and show what it printed:
+Let us create a veth pair by hand. Every script below needs root: run as a normal user, the first command fails with "RTNETLINK answers: Operation not permitted". We ran each one with sudo bash on a GitHub Actions runner in November 2026 (Ubuntu 24.04, kernel 7.0, iproute2 6.1.0, Docker 28.0.4 installed), in order, and show what it printed:
 </p>
 
 <pre><code class="language-bash">#!/bin/bash
@@ -147,7 +147,7 @@ The bridge holds the gateway address, 10.200.0.1/24, and veth-host is one of its
 </p>
 
 <p class="site-block-paragraph">
-Pick a subnet that nothing else on the host uses. The version first published here gave br0 172.17.0.1/16, the address Docker's own bridge, docker0, already had on our runner. The host then had two routes for 172.17.0.0/16, one through docker0 (marked linkdown) and one through br0, and the ping test below got 100% packet loss. We use 10.200.0.0/24.
+Pick a subnet that nothing else on the host uses. On our runner, Docker's own bridge, docker0, already had 172.17.0.1/16. With the same address on br0, the host had two routes for 172.17.0.0/16, one through docker0 (marked linkdown) and one through br0, and the ping test below got 100% packet loss. We use 10.200.0.0/24.
 </p>
 
 <h2>Assigning the Container's Address and Route</h2>
@@ -208,7 +208,7 @@ rtt min/avg/max/mdev = 0.018/0.018/0.019/0.000 ms
 </code></pre>
 
 <p class="site-block-paragraph">
-Both pings got through, with round trips of 0.018 to 0.049 ms on this runner (an AMD EPYC) and under 0.07 ms on a second one (an Intel Xeon). Packets flow through the veth pair and the bridge: that is the core of container networking. The version first published here, with 172.17.0.1/16 on br0 next to Docker's docker0, got "2 packets transmitted, 0 received" from the namespace to the gateway in every run.
+Both pings got through, with round trips of 0.018 to 0.049 ms on this runner (an AMD EPYC) and under 0.07 ms on a second one (an Intel Xeon). Packets flow through the veth pair and the bridge: that is the core of container networking.
 </p>
 
 <h2>Reaching External Networks</h2>
@@ -242,7 +242,7 @@ HTTP 301
 </code></pre>
 
 <p class="site-block-paragraph">
-The first request got no answer (HTTP 000), with forwarding on and the MASQUERADE rule in place: on this host, which runs Docker, the FORWARD chain's policy was DROP. Docker's documentation says Docker sets that policy when it enables IP forwarding, and suggests its DOCKER-USER chain for rules of your own. With two ACCEPT rules for the bridge's traffic (out of br0 to anywhere else, and the replies back in), the same request got an answer: HTTP 301 from 1.1.1.1. The version first published here pinged 8.8.8.8 with only the MASQUERADE rule, and got 100% packet loss on our runners.
+The first request got no answer (HTTP 000), with forwarding on and the MASQUERADE rule in place: on this host, which runs Docker, the FORWARD chain's policy was DROP. Docker's documentation says Docker sets that policy when it enables IP forwarding, and suggests its DOCKER-USER chain for rules of your own. With two ACCEPT rules for the bridge's traffic (out of br0 to anywhere else, and the replies back in), the same request got an answer: HTTP 301 from 1.1.1.1.
 </p>
 
 <h2>Inbound Traffic: Exposing Container Ports</h2>
@@ -274,13 +274,13 @@ HTTP 200
 </code></pre>
 
 <p class="site-block-paragraph">
-With the rule only in PREROUTING, curl from the host got no answer (HTTP 000). With the same rule in OUTPUT, it got HTTP 200 from the server in the namespace. The version first published here put its DNAT rule only in PREROUTING and suggested testing it with curl from the host: that curl failed to connect (exit 7). Docker hooks its own DOCKER chain into both: the nat table on our runner had it in PREROUTING and in OUTPUT, each with "ADDRTYPE match dst-type LOCAL".
+With the rule only in PREROUTING, curl from the host got no answer (HTTP 000). With the same rule in OUTPUT, it got HTTP 200 from the server in the namespace. Docker hooks its own DOCKER chain into both: the nat table on our runner had it in PREROUTING and in OUTPUT, each with "ADDRTYPE match dst-type LOCAL".
 </p>
 
 <h2>What Docker Automates</h2>
 
 <p class="site-block-paragraph">
-Docker does all of the above automatically when you run a container. Here is what it does under the hood:
+Docker does all of the above automatically when you run a container. Here is what it does:
 </p>
 
 <ol>
@@ -361,7 +361,7 @@ rtt min/avg/max/mdev = 0.040/0.052/0.064/0.012 ms
 </code></pre>
 
 <p class="site-block-paragraph">
-Docker gave the container 172.17.0.2/16 on its default bridge network (subnet 172.17.0.0/16, gateway 172.17.0.1). Inside the container, /sys/class/net/eth0/iflink holds the index of its peer, and on the host that index belongs to a veth plugged into docker0 (master docker0). Docker's NAT rule is the MASQUERADE we wrote by hand, with ! -o docker0 in place of ! -o br0, and the host pinged the container in under 0.07 ms on both runners. The version first published here ran too; it printed the full docker network inspect and iptables listings instead of these lines.
+Docker gave the container 172.17.0.2/16 on its default bridge network (subnet 172.17.0.0/16, gateway 172.17.0.1). Inside the container, /sys/class/net/eth0/iflink holds the index of its peer, and on the host that index belongs to a veth plugged into docker0 (master docker0). Docker's NAT rule is the MASQUERADE we wrote by hand, with ! -o docker0 in place of ! -o br0, and the host pinged the container in under 0.07 ms on both runners.
 </p>
 
 <p class="site-block-paragraph">
@@ -479,6 +479,7 @@ The containers on it lose their path to the host. The kernel does not refuse: in
 <p class="site-block-paragraph">
 Yes. <code>docker network create my-net</code> creates a user-defined bridge network. Docker assigns it a subnet and creates a new bridge interface. Docker's documentation says user-defined bridges provide automatic DNS resolution between containers, so containers on my-net can reach each other by name.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: the earlier version gave br0 172.17.0.1/16, the address docker0 already had, and with it the namespace could not ping its gateway. Its NAT step had only the MASQUERADE rule, which is not enough where the FORWARD policy is DROP, as on a host that runs Docker: its pings to 8.8.8.8 got 100% packet loss. It put the port-mapping DNAT rule only in PREROUTING and suggested testing it with curl from the host, which failed to connect: the host's own connections pass through OUTPUT.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">
 The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, iproute2 6.1.0, Docker 28.0.4; an AMD EPYC 9V45 and an Intel Xeon 6975P-C), with each command shown next to what it printed. The behavior they show is documented here:

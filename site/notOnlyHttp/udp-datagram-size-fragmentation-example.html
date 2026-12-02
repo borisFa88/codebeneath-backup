@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="UDP Datagram Size Limits and Fragmentation: When Packets Break | Code Beneath" />
 <meta name="twitter:description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "description": "UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out.", "url": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "description": "UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out.", "url": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "item": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,17 +47,17 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">UDP Datagram Size Limits and Fragmentation: When Packets Break</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> a UDP datagram with more than the path MTU minus 28 bytes of payload (1472 bytes at the usual MTU of 1500) leaves in IP fragments, and losing any one fragment loses the whole datagram. With 1% of packets dropped on a 1500-byte link, we lost about 1% of datagrams per fragment, 5.0% and 6.1% at six fragments (8000 bytes) on two runners; with 10% dropped, 47% and 50%. Worse, a lost fragment leaves the others waiting in the kernel's reassembly memory for 30 seconds. Under steady 10% loss that 4 MB filled up, and every datagram of 5000 bytes or more was lost.</p>
 <p class="site-block-paragraph">
-UDP has no built-in stream reassembly like TCP. When you send a datagram larger than the network can carry in one frame, the kernel fragments it at the IP layer, and any single lost fragment kills the entire message. Understanding UDP maximum datagram size fragmentation example scenarios is critical because they fail silently, often at scale or under bad network conditions, and most developers encounter this only after production incidents. This article walks you through exactly where the limits come from, how fragmentation breaks, and how to measure it with working code. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
+UDP has no built-in stream reassembly like TCP. When you send a datagram larger than the network can carry in one frame, the kernel fragments it at the IP layer, and any single lost fragment kills the entire message. The loss is silent: the datagram simply never arrives. Below we work out where the size limits come from, then measure how fragmentation fails under packet loss, with Python and Java code we ran. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
 </p>
 
 <h2>The Hard Limits</h2>
 
 <p class="site-block-paragraph">
-UDP's length field is 16 bits and counts its own 8-byte header (RFC 768), and so does IPv4's total length, which includes the IP header (RFC 791). The largest UDP payload over IPv4 is therefore 65,535 - 20 - 8 = 65,507 bytes. But that is not the practical limit. The real constraint is the Maximum Transmission Unit (MTU), typically 1500 bytes on Ethernet. Your datagram must fit in one IP packet. If it does not, the IP layer fragments it into multiple packets, each with its own header. If any fragment is lost in transit, the entire datagram is lost. There is no retransmission like TCP. Gone.
+UDP's length field is 16 bits and counts its own 8-byte header (RFC 768), and so does IPv4's total length, which includes the IP header (RFC 791). The largest UDP payload over IPv4 is therefore 65,535 - 20 - 8 = 65,507 bytes. But that is not the practical limit. The real constraint is the Maximum Transmission Unit (MTU), 1500 bytes on standard Ethernet. Your datagram must fit in one IP packet. If it does not, the IP layer fragments it into multiple packets, each with its own header. If any fragment is lost in transit, the entire datagram is lost. There is no retransmission like TCP. Gone.
 </p>
 
 <p class="site-block-paragraph">
@@ -81,7 +81,7 @@ The situation worsens if you traverse tunnels (VPN, MPLS) or go over wireless. T
 <h2>Measuring MTU with Path MTU Discovery</h2>
 
 <p class="site-block-paragraph">
-Path MTU Discovery (PMTUD) is supposed to help. The sender sets the DF (Don't Fragment) bit on outgoing IP packets. If a router finds a packet too large for its next hop, it discards the packet and sends back an ICMP "Fragmentation Needed" message containing the maximum size that path can handle. The sender then reduces its transmission size. This works in theory and often fails in practice: many networks filter ICMP for "security," leaving the sender waiting forever or silently dropping traffic.
+Path MTU Discovery (PMTUD) is supposed to help. The sender sets the DF (Don't Fragment) bit on outgoing IP packets. If a router finds a packet too large for its next hop, it discards the packet and sends back an ICMP "Fragmentation Needed" message containing the maximum size that path can handle. The sender then reduces its transmission size. This works only if the ICMP message gets back: where a network filters ICMP, the sender never learns the smaller MTU, and its oversized packets keep getting dropped.
 </p>
 
 <p class="site-block-paragraph">
@@ -128,10 +128,6 @@ ping: local error: message too long, mtu=1500
 
 <p class="site-block-paragraph">
 1472 bytes of payload is the most that fits: 1472 + 8 (UDP) + 20 (IP) = 1500. ping -M do runs the same check from the shell (its 1472 bytes plus an 8-byte ICMP header make the 1480 it reports). The kernel learns smaller path MTUs from ICMP "Fragmentation Needed" messages (RFC 1191), so behind a filter that drops them it keeps believing the larger value.
-</p>
-
-<p class="site-block-paragraph">
-The Java probe first published here could not work: it sent junk to the DNS port of 8.8.8.8 and counted a reply as success, but a DNS server does not answer junk. Every size failed, and it reported "Path MTU: 0 bytes, safe UDP payload: -28 bytes".
 </p>
 
 <h2>Fragmentation in Action: A Loss Experiment</h2>
@@ -257,10 +253,6 @@ Reassembly memory reached its 4194304-byte cap during the 2953-byte test (in bot
 </p>
 
 <p class="site-block-paragraph">
-The version first published here measured this with a Java client and server and a Go client. The Go client did not compile ("strconv" imported and not used). The Java pair ran, but on the default loopback, where nothing is fragmented, and with 5 tries per size: with 1% netem loss its results were 0% or 20% per size at random. Its arithmetic (0.99<sup>4</sup> = 0.96) was right, but the growth is not exponential: for small loss rates it is close to linear in the number of fragments.
-</p>
-
-<p class="site-block-paragraph">
 Clean up the test:
 </p>
 
@@ -294,19 +286,19 @@ You have three options:
 <td>Standard Ethernet</td>
 <td>1472 bytes</td>
 <td>Single packet on local MTU 1500</td>
-<td>Works on most LANs; fragmented on paths with a smaller MTU (tunnels, VPNs)</td>
+<td>Fragmented on paths with a smaller MTU (tunnels, VPNs)</td>
 </tr>
 <tr>
 <td>Probe and adapt</td>
 <td>Path MTU - 28</td>
 <td>None on that path</td>
-<td>Best throughput; requires PMTUD or manual discovery</td>
+<td>Largest payload per packet; requires PMTUD or manual discovery</td>
 </tr>
 </tbody>
 </table>
 
 <p class="site-block-paragraph">
-For a production service, I recommend this pattern: send payloads under 512 bytes by default, expose a configuration knob for operators to set a larger limit (up to 1472) if they control the network, and implement application-level fragmentation if you need larger messages. That means you split the data yourself, send multiple small UDP packets, and reassemble on the receive side. This trades simplicity for reliability, but you control the retransmission strategy. You can retry failed fragments without waiting for the entire message to timeout.
+For a production service, we suggest this pattern: send payloads under 512 bytes by default, expose a configuration knob for operators to set a larger limit (up to 1472) if they control the network, and implement application-level fragmentation if you need larger messages. That means you split the data yourself, send multiple small UDP packets, and reassemble on the receive side. This trades simplicity for reliability, but you control the retransmission strategy. You can retry failed fragments without waiting for the entire message to timeout.
 </p>
 
 <h2>Application-Level Fragmentation Example</h2>
@@ -559,7 +551,7 @@ Received message: ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJ
 </code></pre>
 
 <p class="site-block-paragraph">
-Each chunk is up to 1400 bytes of message plus a 10-byte header, so it fits in one packet at a 1500-byte MTU. But this does not guarantee delivery: nothing in it resends a lost chunk, so a message missing a chunk never completes, and its partial buffer stays in the receiver's map. The first version of this article said it guarantees delivery. To get that, acknowledge chunks and resend the missing ones. (That version's page also dropped &lt;Integer, ReassemblyBuffer&gt; from the buffers line in its display; the code above is what we ran.)
+Each chunk is up to 1400 bytes of message plus a 10-byte header, so it fits in one packet at a 1500-byte MTU. But this does not guarantee delivery: nothing in it resends a lost chunk, so a message missing a chunk never completes, and its partial buffer stays in the receiver's map. To guarantee delivery, acknowledge chunks and resend the missing ones.
 </p>
 
 <h2>Observing Fragmentation with tcpdump</h2>
@@ -580,13 +572,13 @@ To see fragmentation in action, run tcpdump while sending a large datagram. Here
 </code></pre>
 
 <p class="site-block-paragraph">
-Four IP packets with the same id (58372). The offsets, 0, 1480, 2960 and 4440, count bytes of IP payload, 1480 per full fragment; in the header they are stored in units of 8 bytes (RFC 791). flags [+] is More Fragments, set on all but the last. 5008 bytes of UDP (5000 plus the 8-byte header) took 1480 times 3 plus 568, which is why frag_loss.py counts fragments as (size + 8) / 1480, rounded up. Only the first fragment carries the UDP header, so a filter on the port alone shows only the first; the second half of the filter matches the rest by their nonzero offset. The first version of this article ran tcpdump on port 9998, where the chunked messages above travel, and those 1410-byte chunks are never fragmented.
+Four IP packets with the same id (58372). The offsets, 0, 1480, 2960 and 4440, count bytes of IP payload, 1480 per full fragment; in the header they are stored in units of 8 bytes (RFC 791). flags [+] is More Fragments, set on all but the last. 5008 bytes of UDP (5000 plus the 8-byte header) took 1480 times 3 plus 568, which is why frag_loss.py counts fragments as (size + 8) / 1480, rounded up. Only the first fragment carries the UDP header, so a filter on the port alone shows only the first; the second half of the filter matches the rest by their nonzero offset.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-<strong>Assuming IPv6 helps:</strong> IPv6 has a minimum MTU of 1280 bytes. That is worse, not better, in many scenarios. The effective payload is 1232 bytes (1280 - 40 for the IPv6 header - 8 for UDP): the IPv6 header is 20 bytes longer than IPv4's (RFC 8200).
+<strong>Assuming IPv6 helps:</strong> IPv6 has a minimum MTU of 1280 bytes. Sizing datagrams for that minimum leaves less room, not more. The effective payload is 1232 bytes (1280 - 40 for the IPv6 header - 8 for UDP): the IPv6 header is 20 bytes longer than IPv4's (RFC 8200).
 </p>
 
 <p class="site-block-paragraph">
@@ -598,7 +590,7 @@ Four IP packets with the same id (58372). The offsets, 0, 1480, 2960 and 4440, c
 </p>
 
 <p class="site-block-paragraph">
-<strong>Trusting PMTUD in production:</strong> ICMP filtering is common in corporate environments. If you see sudden, inexplicable packet loss at certain sizes, PMTUD is likely broken. Hard-code a conservative limit (512 or 1472 bytes) and move on.
+<strong>Trusting PMTUD in production:</strong> PMTUD depends on ICMP messages that a network may filter. If you see sudden, inexplicable packet loss at certain sizes, PMTUD may be broken. Hard-code a conservative limit (512 or 1472 bytes) and move on.
 </p>
 
 <h2>FAQ</h2>
@@ -606,7 +598,7 @@ Four IP packets with the same id (58372). The offsets, 0, 1480, 2960 and 4440, c
 <h3>What is the actual maximum UDP datagram size?</h3>
 
 <p class="site-block-paragraph">
-65,507 bytes of payload over IPv4: 65,535, the most IPv4's 16-bit total length allows, minus 20 bytes of IP header and 8 of UDP header. Practically, 1472 bytes on most Ethernet links without fragmentation, and often lower on paths with tunnels or wireless. Anything beyond the path MTU minus 28 bytes (IP + UDP headers) will be fragmented. If any fragment is lost, the entire datagram is discarded.
+65,507 bytes of payload over IPv4: 65,535, the most IPv4's 16-bit total length allows, minus 20 bytes of IP header and 8 of UDP header. Practically, 1472 bytes without fragmentation on a link with a 1500-byte MTU, and less on paths with a smaller MTU, such as tunnels. Anything beyond the path MTU minus 28 bytes (IP + UDP headers) will be fragmented. If any fragment is lost, the entire datagram is discarded.
 </p>
 
 <h3>Does TCP avoid this problem?</h3>
@@ -639,6 +631,7 @@ Sequence numbers. Include a sequence number in every packet, and on the receive 
 Because Linux gives the loopback interface (lo) an MTU of 65536 (ip link show lo on our runner), so a datagram of up to 65,507 bytes fits in one packet. Lower it (sudo ip link set dev lo mtu 1500) and loopback fragments like Ethernet; add tc netem for loss. Both are what the tests above do.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: in the earlier version, the Go client did not compile ("strconv" imported and not used), the Java path MTU probe failed at every size and reported "Path MTU: 0 bytes", and the Java loss test ran on the default loopback, where nothing is fragmented, so its loss figures were random. It also said the chunked Java sender guarantees delivery, though nothing in it resends a lost chunk. Its tcpdump example watched port 9998, whose 1410-byte chunks are never fragmented.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Python 3.12.3, Java 25); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc768">RFC 768: User Datagram Protocol</a>: the length field counts the header</li><li><a href="https://www.rfc-editor.org/rfc/rfc791">RFC 791: Internet Protocol</a>: total length, and fragment offsets in units of 8 bytes</li><li><a href="https://www.rfc-editor.org/rfc/rfc8200">RFC 8200: IPv6 Specification</a>: 1280-byte minimum MTU; header 20 bytes longer than IPv4's</li><li><a href="https://www.rfc-editor.org/rfc/rfc8085">RFC 8085: UDP Usage Guidelines</a>: fragmentation should be avoided</li><li><a href="https://www.rfc-editor.org/rfc/rfc8900">RFC 8900: IP Fragmentation Considered Fragile</a></li><li><a href="https://man7.org/linux/man-pages/man2/IP_MTU_DISCOVER.2const.html">IP_MTU_DISCOVER(2const), Linux manual page</a>: IP_PMTUDISC_DO and EMSGSIZE</li><li><a href="https://docs.kernel.org/networking/ip-sysctl.html">Linux kernel documentation: IP sysctl</a>: ipfrag_high_thresh and ipfrag_time</li><li><a href="https://man7.org/linux/man-pages/man8/tc-netem.8.html">tc-netem(8), Linux manual page</a>: random packet loss</li><li><a href="https://www.rfc-editor.org/rfc/rfc6891">RFC 6891: EDNS(0)</a>: DNS over UDP limited to 512 bytes without it</li></ul>

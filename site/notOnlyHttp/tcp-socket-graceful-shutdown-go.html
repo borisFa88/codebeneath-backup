@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss | Code Beneath" />
 <meta name="twitter:description" content="Learn golang TCP socket graceful shutdown example with runnable code. Handle connection draining, context cancellation, and timeout management to prevent data loss." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss", "name": "TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss", "description": "Learn golang TCP socket graceful shutdown example with runnable code. Handle connection draining, context cancellation, and timeout management to prevent data loss.", "url": "https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss", "name": "TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss", "description": "Learn golang TCP socket graceful shutdown example with runnable code. Handle connection draining, context cancellation, and timeout management to prevent data loss.", "url": "https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss", "item": "https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
-<p class="site-block-paragraph"><strong>Short answer:</strong> canceling a context does not wake a goroutine that is blocked reading from a connection. The server first published here waited for each idle connection's 10-second read deadline: with one idle client connected, it exited 9.00 s after SIGTERM in both of our runs, and its own test failed after 5.1 s. Setting every open connection's read deadline to now, right after canceling the context, wakes those reads at once: the fixed server below exited in under a millisecond and told the idle client "Server shutting down".</p>
+<p class="site-block-paragraph"><strong>Short answer:</strong> canceling a context does not wake a goroutine that is blocked reading from a connection. Setting every open connection's read deadline to now, right after canceling the context, wakes those reads at once: the fixed server below exited in under a millisecond and told the idle client "Server shutting down".</p>
 <p class="site-block-paragraph">
-When you shut down a network service, you cannot simply close the listening socket and exit. Clients might have in-flight requests, half-written buffers, or active reads waiting for your response. A golang TCP socket graceful shutdown example requires coordinating context cancellation, draining pending connections, and enforcing timeouts so no data disappears. This article runs a Go echo server through that sequence and measures it. More socket articles are in our <a href="/category/not-only-http/">sockets and file transfer section</a>.
+When you shut down a network service, you cannot simply close the listening socket and exit. Clients might have in-flight requests, half-written buffers, or active reads waiting for your response. Shutting down a Go TCP server gracefully means coordinating context cancellation, draining open connections and enforcing a timeout, so that every request already read gets its answer. Below we run a Go echo server through that sequence and measure how long it takes. More socket articles are in our <a href="/category/not-only-http/">sockets and file transfer section</a>.
 </p>
 
 <h2>The Problem: Why Abrupt Shutdown Fails</h2>
@@ -71,7 +71,7 @@ The pattern uses three layers. First, a context tied to the service lifecycle. S
 </p>
 
 <p class="site-block-paragraph">
-Here is a complete server and client. It is a corrected version of the program first published here; what went wrong with that one is described after the run.
+Here is a complete server and client.
 </p>
 
 <pre><code class="language-go">package main
@@ -274,26 +274,6 @@ To see the shutdown itself, we kept a second client connected and idle (bash's /
 It reports milliseconds, so 0s means under half a millisecond; our script measured 0.00 s from SIGTERM to exit, in this run and in a second one on an Intel Xeon Platinum 8573C runner. The idle client then read "Server shutting down" before its connection closed.
 </p>
 
-<h2>What Went Wrong in the First Version</h2>
-
-<p class="site-block-paragraph">
-The version first published here did not survive its own instructions. Its main created the server before it looked for the client argument, so go run main.go client, started while the server was running, failed with "listen tcp 127.0.0.1:9999: bind: address already in use" and never sent a message.
-</p>
-
-<p class="site-block-paragraph">
-Run on its own with the same idle client, it logged this, in both of our runs:
-</p>
-
-<pre><code class="language-bash">2026/11/30 11:05:43 server listening on 127.0.0.1:9999
-2026/11/30 11:05:45 initiating graceful shutdown...
-2026/11/30 11:05:45 accept error: accept tcp 127.0.0.1:9999: use of closed network connection
-2026/11/30 11:05:54 all connections closed
-</code></pre>
-
-<p class="site-block-paragraph">
-It took 9.00 s to exit after SIGTERM. Canceling the context did not wake the handler blocked in ReadString, so the handler sat until the 10-second read deadline it had set when the client's last line arrived. The accept error is false: it closed the listener before canceling the context, so the accept loop saw the closed listener while the context still looked live. Its handler also had a quieter flaw: a line read after shutdown began was answered with "Server shutting down" instead of its echo, so that request was dropped. The fixed handler answers every line it has read and says goodbye only on an idle connection.
-</p>
-
 <h2>Why This Works: The Three Phases</h2>
 
 <p class="site-block-paragraph">
@@ -323,7 +303,7 @@ Use sync.WaitGroup carefully. Add to the group before starting a goroutine, not 
 </p>
 
 <p class="site-block-paragraph">
-Buffered I/O (bufio.Writer) requires explicit Flush before the connection closes. A writer might hold data in a 4096-byte buffer. If you close the connection without flushing, the last chunk of the response is lost. Always defer Flush or call it after the final Write in critical sections.
+Buffered I/O (bufio.Writer) requires explicit Flush before the connection closes. A writer might hold data in a 4096-byte buffer. If you close the connection without flushing, the last chunk of the response is lost. Defer Flush or call it after the final Write in critical sections.
 </p>
 
 <p class="site-block-paragraph">
@@ -337,7 +317,7 @@ Mistake 1: Closing the listener but not canceling the context. The Accept loop e
 </p>
 
 <p class="site-block-paragraph">
-Mistake 2: Relying on the context to stop a read. A handler blocked on a read never sees the context. With no deadline at all, Wait blocks until the client leaves, and you hit the shutdown timeout. With a fixed 10-second deadline, as in the first version of this article, shutdown took 9.00 s with one idle client. Set the read deadline to now during shutdown.
+Mistake 2: Relying on the context to stop a read. A handler blocked on a read never sees the context. With no deadline at all, Wait blocks until the client leaves, and you hit the shutdown timeout. With only a fixed 10-second deadline, shutdown took 9.00 s with one idle client in our runs. Set the read deadline to now during shutdown.
 </p>
 
 <p class="site-block-paragraph">
@@ -345,7 +325,7 @@ Mistake 3: Forgetting to flush buffered writers before closing. The response is 
 </p>
 
 <p class="site-block-paragraph">
-Mistake 4: Too short a shutdown timeout. If you set timeout to 1 millisecond, a handler doing any non-trivial work (database query, file I/O) cannot finish. You force-close and lose data. Start with 10-30 seconds and tune based on your handler latency.
+Mistake 4: Too short a shutdown timeout. If you set timeout to 1 millisecond, a handler doing any non-trivial work (database query, file I/O) cannot finish. You force-close and lose data. Base it on how long your handlers take; the server above gives them 10 seconds.
 </p>
 
 <h2>Comparing Approaches</h2>
@@ -379,13 +359,13 @@ Mistake 4: Too short a shutdown timeout. If you set timeout to 1 millisecond, a 
 </table>
 
 <p class="site-block-paragraph">
-For raw TCP services, you implement the pattern yourself. For HTTP, use the standard library's Server.Shutdown() method, which does all this under the hood. It also closes idle keep-alive connections right away, since nothing is in flight on them (see <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a>).
+For raw TCP services, you implement the pattern yourself. For HTTP, use the standard library's Server.Shutdown() method, which does all this for you. It also closes idle keep-alive connections right away, since nothing is in flight on them (see <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a>).
 </p>
 
 <h2>Testing Graceful Shutdown</h2>
 
 <p class="site-block-paragraph">
-The test below connects, checks one echo, then shuts the server down while the client stays connected and idle, the case the first version got wrong. It fails if the shutdown takes over a second or if a new connection is still accepted afterwards. Put it in main_test.go next to main.go:
+The test below connects, checks one echo, then shuts the server down while the client stays connected and idle, the case where a fixed read deadline alone makes shutdown wait. It fails if the shutdown takes over a second or if a new connection is still accepted afterwards. Put it in main_test.go next to main.go:
 </p>
 
 <pre><code class="language-go">package main
@@ -442,15 +422,7 @@ ok  	example.com/shutdown	0.004s
 </code></pre>
 
 <p class="site-block-paragraph">
-go test -race -count=3 passed as well. The test first published here had no package clause or imports, so it could not compile as shown. With those added, it failed in both of our runs:
-</p>
-
-<pre><code class="language-bash">    main_test.go:32: shutdown failed: shutdown timeout
---- FAIL: TestGracefulShutdown (5.10s)
-</code></pre>
-
-<p class="site-block-paragraph">
-Its client goroutine waits in io.ReadAll for the server to close the connection, the handler waits in ReadString for its 10-second deadline, and the 5-second shutdown timeout runs out first.
+go test -race -count=3 passed as well.
 </p>
 
 <h2>FAQ</h2>
@@ -489,6 +461,7 @@ UDP is connectionless, so there is no connection to gracefully close. You close 
 <p class="site-block-paragraph">
 Check the error return from Shutdown. If it is nil, all handlers finished before the timeout. If it is a timeout error, handlers were force-closed. Log this and monitor it in production. A persistent timeout error might indicate handlers are not checking the context properly.
 </p>
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: the earlier version's server woke idle handlers only when their 10-second read deadline ran out, so with one idle client it took 9.00 s to exit, and its client mode could not run while the server did (it failed with "bind: address already in use"). Its handler answered a line read during shutdown with "Server shutting down" instead of the echo. Its test had no package clause or imports, and with those added it failed after 5.1 s with "shutdown timeout".</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The measurements above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, AMD EPYC 7763 and Intel Xeon Platinum 8573C, Go 1.27.4); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://pkg.go.dev/net#Conn">Go net.Conn (source: net/net.go)</a>: SetReadDeadline also applies to a currently blocked Read; net.ErrClosed</li><li><a href="https://pkg.go.dev/sync#WaitGroup">Go sync.WaitGroup (source: sync/waitgroup.go)</a>: a negative counter panics</li><li><a href="https://pkg.go.dev/net/http#Server.Shutdown">Go http.Server.Shutdown (source: net/http/server.go)</a>: closes listeners, then idle connections</li><li><a href="https://pkg.go.dev/bufio#NewWriter">Go bufio (source: bufio/bufio.go)</a>: the default buffer size is 4096 bytes</li><li><a href="https://pkg.go.dev/net#Listen">Go net.Listen (source: net/dial.go)</a>: port 0: a port number is automatically chosen</li></ul>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body | Code Beneath" />
 <meta name="twitter:description" content="Implement HTTP 100 Continue Expect header in servers and clients. Learn when clients pause before sending body, how to accept or reject, and common bugs with runnable code." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body", "name": "HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body", "description": "Implement HTTP 100 Continue Expect header in servers and clients. Learn when clients pause before sending body, how to accept or reject, and common bugs with runnable code.", "url": "https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body", "name": "HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body", "description": "Implement HTTP 100 Continue Expect header in servers and clients. Learn when clients pause before sending body, how to accept or reject, and common bugs with runnable code.", "url": "https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body", "item": "https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,11 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP 100 Continue Expectation Header: When Clients Pause Before Sending Body</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph"><strong>Short answer:</strong> Expect: 100-continue lets a client send its headers and wait for a 100 (Continue) before it sends the body, so a server can refuse a large upload before any of it arrives. You rarely write the 100 yourself: Go's server sends it the first time a handler reads r.Body, and Python's http.server sends it from handle_expect_100. In our test, a Go handler that answered 413 without reading the body refused an 11 MB upload with 0 bytes of it sent, and nginx did the same. A Flask hook could not: the 100 had already gone out, and 1.7 MB arrived before its 413. If a server never answers, curl and Go wait 1 second and then send the body anyway; Python requests does not wait at all.</p>
 <p class="site-block-paragraph">
-The HTTP 100 Continue Expect header is a mechanism that lets a client pause before sending a request body and wait for server permission. When a client sends <code>Expect: 100-continue</code> in the headers, it holds back the message body and waits for the server to respond with status code 100 (Continue) or reject the request outright. A server that ignores the header does not break the upload, but it costs time: curl and Go's client wait 1 second for the 100 before they send the body anyway. Understanding the HTTP 100 continue expect header example implementation patterns is essential for building robust APIs that handle large payloads, file uploads, and resource-constrained scenarios efficiently.
+A client that sends <code>Expect: 100-continue</code> with its request headers holds back the body and waits for the server's permission: a 100 (Continue), or a final status that rejects the request outright. A server that ignores the header does not break the upload, but it costs time: curl and Go's client wait 1 second for the 100 before they send the body anyway. Below are Go and Python servers that accept or refuse an upload, and Go, Python and curl clients that send the header, each with the output of our runs.
 </p>
 
 <h2>Why Clients Send the Expect Header</h2>
@@ -167,16 +167,7 @@ The 5 MB upload got 100 Continue, then 200. The 11 MB upload got 413 with 0 byte
 </p>
 
 <p class="site-block-paragraph">
-The version first published here did not compile:
-</p>
-
-<pre><code class="language-bash">$ go vet ./server
-# [example.com/e100/server]
-vet: server/main.go:8:2: "strconv" imported and not used
-</code></pre>
-
-<p class="site-block-paragraph">
-With that one import removed it worked, but not for the reason it gave. It said Go does not handle Expect, and wrote <code>WriteHeader(http.StatusContinue)</code> and <code>Flush()</code> itself; Go would have sent the 100 anyway on the first read of the body, and the docs say 1xx headers are sent immediately. Only one 100 went out, so it did no harm. What did matter: it checked the size only when the client sent Expect, so an 11 MB upload without the header went through:
+The handler checks the size whether or not the client sent Expect, and it needs to. In our run, a handler that checked it only when the header was present let the same 11 MB upload through once the header was off:
 </p>
 
 <pre><code class="language-bash">$ curl -sv -H 'Expect: 100-continue' --data-binary @b5.bin http://127.0.0.1:8080/upload
@@ -199,7 +190,7 @@ $ curl -sv -H 'Expect:' --data-binary @b11.bin http://127.0.0.1:8080/upload
 <h2>Python Server: Why a Flask Hook Is Too Late</h2>
 
 <p class="site-block-paragraph">
-The version first published here tried the same check in Flask, with a <code>before_request</code> hook that refuses a body over 10 MB. We ran it as published, on Flask's own server (Flask 3.1.3):
+Here is the same check in Flask, with a <code>before_request</code> hook that refuses a body over 10 MB. We ran it on Flask's own server (Flask 3.1.3):
 </p>
 
 <pre><code class="language-python">from flask import Flask, request, Response
@@ -276,7 +267,7 @@ Flask's server sent 100 Continue twice before the hook's answer. The hook's 413 
 <h2>Python WSGI Middleware for 100-Continue</h2>
 
 <p class="site-block-paragraph">
-The version first published here also offered this WSGI middleware, which writes 100 Continue to the socket itself. We ran it as published, on Flask's server and under gunicorn 27.0.1:
+This WSGI middleware writes 100 Continue to the socket itself. We ran it on Flask's server and under gunicorn 27.0.1:
 </p>
 
 <pre><code class="language-python">import sys
@@ -502,21 +493,10 @@ With a server that sends the 100, the upload took 3 ms. With one that never does
   body: {"uploaded": 5242880, "status": "success"}
 </code></pre>
 
-<p class="site-block-paragraph">
-The client first published here worked too; it printed:
-</p>
-
-<pre><code class="language-bash">Sending request with Expect: 100-continue, body size: 5242880 bytes
-Server responded with status: 200
-Response body: {"uploaded": 5242880, "status": "success"}
-
-Upload succeeded
-</code></pre>
-
 <h2>Python Client: Sending Expect Header</h2>
 
 <p class="site-block-paragraph">
-The version first published here said the <code>requests</code> library handles 100 Continue automatically. It sends the header if you set it, but it does not wait for the 100: it sends the body right behind the headers. Against the server that never sends a 100, this upload did not take a second:
+The <code>requests</code> library sends the header if you set it, but it does not wait for the 100: it sends the body right behind the headers. Against the server that never sends a 100, this upload did not take a second:
 </p>
 
 <pre><code class="language-python">import requests, time
@@ -551,12 +531,12 @@ So requests is fine against a server that answers Expect, but it never saves the
 </thead>
 <tbody>
 <tr>
-<td>Large file uploads (100 MB+)</td>
+<td>Large file uploads</td>
 <td>Yes</td>
 <td>Avoid wasting bandwidth if server rejects early (auth, quota, format).</td>
 </tr>
 <tr>
-<td>REST API with small JSON payloads (&lt;100 KB)</td>
+<td>REST API with small JSON payloads</td>
 <td>No</td>
 <td>The client waits a round trip for the 100. curl only adds the header by itself above 1 MB.</td>
 </tr>
@@ -600,7 +580,7 @@ After the 100, you can still answer with an error, as Flask did above, but the c
 <h3>Client Not Setting Content-Length</h3>
 
 <p class="site-block-paragraph">
-If the client sends <code>Expect: 100-continue</code> without <code>Content-Length</code>, the server cannot check the size up front; the Go and Python servers above answer 411 Length Required. A <a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">chunked upload</a> has no Content-Length, so it gets the same answer. Always pair Expect with an explicit Content-Length.
+If the client sends <code>Expect: 100-continue</code> without <code>Content-Length</code>, the server cannot check the size up front; the Go and Python servers above answer 411 Length Required. A <a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">chunked upload</a> has no Content-Length, so it gets the same answer. Pair Expect with an explicit Content-Length.
 </p>
 
 <h3>Ignoring the Header Entirely</h3>
@@ -664,7 +644,7 @@ time curl -X POST \
 </code></pre>
 
 <p class="site-block-paragraph">
-We ran it as published against the Go server above (progress meter removed):
+We ran it against the Go server above (progress meter removed):
 </p>
 
 <pre><code class="language-bash">$ bash measure.sh
@@ -720,7 +700,7 @@ No. RFC 9110 says a client MUST NOT generate a 100-continue expectation in a req
 <h3>Should I always send Expect when uploading files?</h3>
 
 <p class="site-block-paragraph">
-Only for large files or when early validation is critical. For small uploads the client waits a round trip for very little to save. curl draws the line at one megabyte: below it, curl does not add the header by itself.
+Only for large files, or when the server may refuse the request on its headers alone. For small uploads the client waits a round trip for very little to save. curl draws the line at one megabyte: below it, curl does not add the header by itself.
 </p>
 
 <h3>How does Expect interact with Content-Encoding?</h3>
@@ -773,6 +753,7 @@ $ curl -sv -H 'Expect: 100-continue' --data-binary @b11.bin http://127.0.0.1:808
 The 5 MB upload got 100 Continue and the Go server's 200. The 11 MB upload got 413 with 0 bytes sent: nginx's documentation says the 413 error is returned to the client when the body is larger than client_max_body_size, and with Expect that happens before the body is sent.
 </p>
 
+<p class="site-block-paragraph"><em>Corrections, November 30, 2026: The Go server first published here did not compile (an unused strconv import), and it checked the upload size only when the client sent Expect, so an 11 MB upload without the header went through. The Flask hook and the WSGI middleware it offered refused an oversized upload only after part of the body had arrived, and the requests library, which it said handles 100 Continue, sends the body without waiting.</em></p>
 <h2>Sources</h2>
 <p class="site-block-paragraph">The outputs above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, Python 3.12.3, curl 8.5.0, nginx 1.24.0, Flask 3.1.3, gunicorn 27.0.1, requests 2.34.2); the commands are shown with each result. The behavior they show is documented here:</p>
 <ul><li><a href="https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1">RFC 9110: HTTP Semantics, section 10.1.1 (Expect)</a>: no 100-continue without content; 417 for other expectations</li><li><a href="https://pkg.go.dev/net/http#ResponseWriter">Go net/http: ResponseWriter</a>: 100 Continue on the first read of the body; 1xx headers sent immediately</li><li><a href="https://pkg.go.dev/net/http#Transport">Go net/http: Transport</a>: DefaultTransport's ExpectContinueTimeout is 1 second</li><li><a href="https://docs.python.org/3/library/http.server.html#http.server.BaseHTTPRequestHandler.handle_expect_100">Python http.server: handle_expect_100</a>: override it to refuse an upload</li><li><a href="https://peps.python.org/pep-3333/#http-1-1-expect-continue">PEP 3333: HTTP 1.1 Expect/Continue</a>: the WSGI server, not the app, answers Expect</li><li><a href="https://curl.se/docs/manpage.html#--expect100-timeout">curl man page: --expect100-timeout</a>: curl waits one second by default</li><li><a href="https://everything.curl.dev/http/post/expect100.html">Everything curl: Expect 100-continue</a>: curl adds the header to POSTs over one megabyte</li><li><a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.1">RFC 9113: HTTP/2, section 8.1</a>: 100 (Continue) in HTTP/2</li><li><a href="https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size">nginx: client_max_body_size</a>: 413 when the request body is larger</li></ul>
