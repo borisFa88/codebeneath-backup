@@ -12,7 +12,7 @@ standalone to backfill an existing article:
 Key: env DEVTO_API_KEY, else ~/.config/claude-seo/devto.json {"api_key": "..."}.
 No external deps (urllib only), so it runs on the server as-is.
 """
-import os, re, io, sys, json, pathlib, urllib.request, urllib.error
+import os, re, io, sys, json, pathlib, datetime, urllib.request, urllib.error
 
 DOMAIN = "https://codebeneath.com"
 
@@ -84,6 +84,32 @@ def cross_post(title, url, inner_html, description="", cluster="", tags=None, li
             return {"ok": True, "url": j.get("url"), "id": j.get("id")}
     except urllib.error.HTTPError as e:
         return {"ok": False, "error": f"HTTP {e.code}", "detail": e.read()[:400].decode("utf-8", "replace")}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+def update_post(devto_url, url, inner_html, description=""):
+    """Replace the body of an existing dev.to copy (title, tags and canonical URL stay). For a page the lab rebuilt."""
+    key = _key()
+    if not key:
+        return {"ok": False, "error": "no dev.to key configured"}
+    hdr = {"Accept": "application/vnd.forem.api-v1+json", "User-Agent": "Mozilla/5.0 (compatible; codebeneath-distributor/1.0)"}
+    user, slug = devto_url.rstrip("/").split("/")[-2:]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://dev.to/api/articles/{user}/{slug}", headers=hdr), timeout=40) as r:
+            art_id = json.loads(r.read().decode("utf-8"))["id"]
+        md = re.sub(r'<p class="[^"]*">', "<p>", to_markdownish(inner_html)).replace("<wbr>", "")
+        body = (f"*Originally published on [Code Beneath]({url}).*\n\n*Updated {datetime.date.today():%B %d, %Y}: "
+                f"rebuilt with code we compiled and ran on Linux; every output and number below comes from those runs.*\n\n{md}")
+        article = {"body_markdown": body}
+        if description:
+            article["description"] = description.strip()[:140]
+        req = urllib.request.Request(f"https://dev.to/api/articles/{art_id}", method="PUT",
+                                     data=json.dumps({"article": article}).encode("utf-8"),
+                                     headers=dict(hdr, **{"api-key": key, "Content-Type": "application/json"}))
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return {"ok": True, "id": json.loads(r.read().decode("utf-8")).get("id")}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "error": f"HTTP {e.code}"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 

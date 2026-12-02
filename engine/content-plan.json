@@ -712,7 +712,7 @@
       "priority": 5,
       "status": "published",
       "auto": true,
-      "meta_description": "Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques."
+      "meta_description": "Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output."
     },
     {
       "id": "tls-session-resumption-ids-vs-tickets",

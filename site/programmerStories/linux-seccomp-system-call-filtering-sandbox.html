@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="max-image-preview:large" />
 <title>Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath</title>
-<meta name="description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
+<meta name="description" content="Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output." />
 <link rel="canonical" href="https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html" />
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="Code Beneath" />
 <meta property="og:title" content="Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath" />
-<meta property="og:description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
+<meta property="og:description" content="Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output." />
 <meta property="og:url" content="https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath" />
-<meta name="twitter:description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "name": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "description": "Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques.", "url": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<meta name="twitter:description" content="Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "name": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "description": "Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output.", "url": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "item": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -49,35 +49,32 @@
 <h1 class="site-block-post-title">Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy</h1>
 <div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
-<p class="site-block-paragraph">
-Sandboxing untrusted code on Linux means controlling what system calls a process can execute. A Linux seccomp filter example can demonstrate syscall blocking sandbox techniques that restrict a malicious or buggy application to only the operations it legitimately needs. Seccomp, the kernel's secure computing mode, intercepts system calls before they run and either allows or rejects them based on a filter policy. This article shows you exactly how to write, load, and test seccomp filters with working code, plus the common gotchas that trip up most engineers.
-</p>
+<p class="site-block-paragraph"><strong>Short answer:</strong> On our runner a libseccomp filter that kills on execve ended the process with SIGSYS and a core dump the moment it tried to exec /bin/sh, and the SIGSYS handler it had installed never ran. A default-deny filter made fork() fail with EPERM instead, and a filter with an argument condition let a read/write mmap through while refusing one with PROT_EXEC. In Python, a rule returning EPERM on clone (the syscall glibc's fork() actually issues) made os.fork() fail. In Go, a kill rule on execve took down the child that os/exec started, while the Go process itself kept running.</p>
 
 <h2>What Seccomp Does and Why You Need It</h2>
 
-<p class="site-block-paragraph">
-Seccomp is a Linux kernel mechanism that runs in-process and acts as a gate for system calls. When a process triggers a syscall, the kernel checks the active seccomp filter policy before allowing execution. If the syscall matches a deny rule, the kernel sends a signal (usually SIGSYS) or returns an error code (EPERM, E2BIG, or a custom value). There is no userspace involvement, no IPC round-trip, and no overhead per allowed syscall after the filter loads.
-</p>
+<p class="site-block-paragraph">Seccomp lets a process put a filter in front of its own system calls. Every program below installs its filter on itself. Once a filter is loaded, the kernel checks each system call against it and acts on the filter's answer. The programs below use three of the possible actions: allow the call, return an error, or kill the process. The kernel on our runner listed more actions than that (below).</p>
 
-<p class="site-block-paragraph">
-The main use case is defense in depth. Even if your application or a library inside it is compromised, seccomp prevents the attacker from forking, executing shells, opening unexpected files, or making network connections. You can restrict a web service to only read and write to its data directory, never spawn subprocesses, and never open raw sockets. The kernel enforces the policy, not your code, so the boundary is enforced by the hardware and the OS, not by logic that might have bugs.
-</p>
+<p class="site-block-paragraph">The kernel documentation is careful about what this buys you: system call filtering isn't a sandbox by itself, it is a tool for people building one, a way to shrink the kernel surface a process can reach. That is how the examples below use it: a program drops the ability to exec or fork before it does anything risky.</p>
+
+<p class="site-block-paragraph">Everything below ran once on a GitHub Actions ubuntu-24.04 runner: AMD EPYC 9V74 80-Core Processor, kernel 7.0.0-1020-azure, gcc 13.3.0, libseccomp 2.5.5, Python 3.12.3, Go 1.27.4, strace 6.8. The kernel listed these seccomp actions as available:</p>
+
+<pre><code class="language-text">kill_process kill_thread trap errno user_notif trace log allow</code></pre>
 
 <h2>Seccomp Modes: Strict vs. Filter</h2>
 
-<p class="site-block-paragraph">
-Linux has two seccomp modes. Strict mode (PR_SET_SECCOMP with mode 1) allows only read, write, exit, and sigreturn syscalls. It is too restrictive for most real applications. Filter mode (mode 2) lets you define custom policies using Berkeley Packet Filter (BPF) bytecode. The kernel interprets the BPF program and decides what to do for each syscall.
-</p>
+<p class="site-block-paragraph">There are two modes. In strict mode the thread may only call read, write, _exit and sigreturn (the man page notes: but not exit_group). Filter mode takes a Berkeley Packet Filter (BPF) program that decides per system call. All the programs here use filter mode through libseccomp, which builds the BPF program from C calls like seccomp_rule_add() and hands it to the kernel in seccomp_load().</p>
 
-<p class="site-block-paragraph">
-Most developers use libseccomp, a library that generates BPF bytecode from a high-level C API or configuration language. Writing raw BPF is tedious and error-prone. We will start with libseccomp, then show raw syscall usage so you understand what happens beneath.
-</p>
+<p class="site-block-paragraph">strace shows what seccomp_load() actually does. After probing which features the kernel supports, libseccomp sets no_new_privs and then installs the program:</p>
+
+<pre><code class="language-text">prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)  = 0
+seccomp(SECCOMP_SET_MODE_FILTER, 0, {len=11, filter=0x55cfc078a980}) = 0</code></pre>
+
+<p class="site-block-paragraph">The prctl call matters: seccomp(2) requires either CAP_SYS_ADMIN or the no_new_privs bit before an unprivileged thread can load a filter. libseccomp did that for us without being asked.</p>
 
 <h2>Building a Seccomp Filter with libseccomp</h2>
 
-<p class="site-block-paragraph">
-Here is a complete, runnable C program that loads a seccomp filter denying execve, fork, and clone syscalls. The process will still be able to read, write, and exit cleanly, but attempting execve will trigger SIGSYS.
-</p>
+<p class="site-block-paragraph">This C program allows everything by default, adds SCMP_ACT_KILL_PROCESS rules for execve, fork and clone, loads the filter, then tries to exec /bin/sh. It also installs a SIGSYS handler, which turns out to be useless here, and that is the point of keeping it.</p>
 
 <pre><code class="language-c">#define _GNU_SOURCE
 #include &lt;stdio.h&gt;
@@ -154,36 +151,48 @@ int main(void) {
     /* Should never reach here */
     printf("Exec succeeded (should not happen)\n");
     return 0;
-}
-</code></pre>
+}</code></pre>
 
-<p class="site-block-paragraph">
-To compile this, you need the libseccomp development files. On Ubuntu or Debian, install libseccomp-dev, then compile and run:
-</p>
+<p class="site-block-paragraph">Install the library, build and run:</p>
 
-<pre><code class="language-bash">gcc -o sandbox_demo sandbox_demo.c -lseccomp
-./sandbox_demo
-</code></pre>
+<pre><code class="language-bash">sudo apt-get install -y -qq libseccomp-dev pkg-config python3-seccomp
+gcc -o sandbox_demo sandbox_demo.c -lseccomp
+./sandbox_demo</code></pre>
 
-<p class="site-block-paragraph">
-The program prints a message, then attempts to exec. The kernel intercepts the execve syscall, finds it in the deny list, and delivers SIGSYS before the exec happens. The process terminates with a nonzero exit status. To inspect exactly what happens at the syscall level, you can run this program under strace to observe the syscall attempt and the signal delivery. Examine the output to verify that the execve call never completes. For detailed techniques on inspecting syscall behavior, see the guide on <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">using strace to debug Linux system call errors</a>.
-</p>
+<p class="site-block-paragraph">gcc compiled it but warned about the NULL argv, which is worth fixing in your own code by passing a real argument array:</p>
+
+<pre><code class="language-text">sandbox_demo.c:71:5: warning: argument 2 null where non-null expected [-Wnonnull]
+   71 |     execve("/bin/sh", NULL, NULL);
+      |     ^~~~~~</code></pre>
+
+<p class="site-block-paragraph">Running it:</p>
+
+<pre><code class="language-text">Seccomp filter loaded. Attempting to exec /bin/sh...
+timeout: the monitored command dumped core
+run.sh: line 36:  5621 Bad system call         timeout 10 ./sandbox_demo
+exit status: 159 (signal 31: SYS)</code></pre>
+
+<p class="site-block-paragraph">The process died from signal 31 (SIGSYS) with a core dump, exit status 159. There is no "Caught SIGSYS" line: the handler never ran, because the kill action is not a catchable signal delivery. The trace confirms execve was the call that ended it:</p>
+
+<pre><code class="language-bash">strace -e trace=execve,fork,clone ./sandbox_demo</code></pre>
+
+<pre><code class="language-text">execve("./sandbox_demo", ["./sandbox_demo"], 0x7ffd46c34cb0 /* 127 vars */) = 0
+Seccomp filter loaded. Attempting to exec /bin/sh...
+execve("/bin/sh", NULL, NULL)           = 59
++++ killed by SIGSYS (core dumped) +++</code></pre>
+
+<p class="site-block-paragraph">For more on reading output like this, see our guide on <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">using strace to debug Linux system call errors</a>.</p>
 
 <h2>Filter Logic and Rule Ordering</h2>
 
-<p class="site-block-paragraph">
-Seccomp filters evaluate rules in order. The first rule that matches a syscall determines the action. This means you must be careful about rule ordering if you have both allow and deny rules. A common gotcha is setting the default action to ALLOW and then trying to add specific DENY rules. This works, but every syscall not explicitly denied is allowed, which is a permissive posture.
-</p>
-
-<p class="site-block-paragraph">
-A better practice is to use a default action of SCMP_ACT_ERRNO(EACCES) or SCMP_ACT_KILL_PROCESS and then explicitly allow only the syscalls you need. This is called a whitelist or allowlist approach. Here is an example:
-</p>
+<p class="site-block-paragraph">The first program used a permissive default (allow) with a few kill rules. Anything not named is allowed. The opposite posture is a default of SCMP_ACT_ERRNO(EPERM) with an explicit allowlist, so anything not named fails with EPERM and the process keeps running:</p>
 
 <pre><code class="language-c">#define _GNU_SOURCE
 #include &lt;stdio.h&gt;
 #include &lt;stdlib.h&gt;
 #include &lt;unistd.h&gt;
 #include &lt;string.h&gt;
+#include &lt;errno.h&gt;
 #include &lt;seccomp.h&gt;
 #include &lt;sys/prctl.h&gt;
 
@@ -247,23 +256,47 @@ int main(void) {
     }
 
     return 0;
-}
-</code></pre>
+}</code></pre>
 
-<p class="site-block-paragraph">
-Compile and run this the same way. The fork syscall is not in the allow list, so when the kernel evaluates it against the default action SCMP_ACT_ERRNO(EPERM), it rejects the call and returns the EPERM error code. The process continues running (not killed), but the syscall fails. This is gentler than SCMP_ACT_KILL_PROCESS and lets your application handle the error gracefully. For understanding how processes and syscalls interact at a deeper level, see the article on <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a>.
-</p>
+<pre><code class="language-bash">gcc -o allowlist_demo allowlist_demo.c -lseccomp
+./allowlist_demo</code></pre>
+
+<pre><code class="language-text">fork: Operation not permitted
+Whitelist seccomp filter loaded.
+Fork blocked by seccomp filter as expected.
+exit status: 0</code></pre>
+
+<p class="site-block-paragraph">The program called fork(), but the syscall the filter refused was clone. On this system glibc's fork() went to the kernel as clone with SIGCHLD in the flags:</p>
+
+<pre><code class="language-text">clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f8860c30a10) = -1 EPERM (Operation not permitted)</code></pre>
+
+<p class="site-block-paragraph">The output order is also odd: the perror line comes before the printf that ran earlier. The full trace shows why the text came out that way. The allowlist also refused calls that glibc itself made, fstat on stdout and dup on stderr, and the printf text left the process in a single 77-byte write at exit, after perror had already written to stderr:</p>
+
+<pre><code class="language-text">seccomp(SECCOMP_SET_MODE_FILTER, 0, {len=20, filter=0x561ebbc19040}) = 0
+fstat(1, 0x7fff42523150)                = -1 EPERM (Operation not permitted)
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f37ea843a10) = -1 EPERM (Operation not permitted)
+dup(2)                                  = -1 EPERM (Operation not permitted)
+write(2, "fork: Operation not permitted\n", 30fork: Operation not permitted
+) = 30
+write(1, "Whitelist seccomp filter loaded."..., 77Whitelist seccomp filter loaded.
+Fork blocked by seccomp filter as expected.
+) = 77
+exit_group(0)                           = ?
++++ exited with 0 +++</code></pre>
+
+<p class="site-block-paragraph">An allowlist sees every syscall your libc makes on your behalf, not just the ones you wrote. For how ordinary library calls turn into syscalls, see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls</a>.</p>
+
+<p class="site-block-paragraph">On ordering: with libseccomp you do not write the BPF instructions yourself, and our run did not test whether the order of seccomp_rule_add calls changes anything. What the kernel does document is the case of several filters stacked on one thread: all of them run, and the result is the first-seen action value of highest precedence, so a kill in any filter is not overridden by an allow in another.</p>
 
 <h2>Conditional Rules and Arguments</h2>
 
-<p class="site-block-paragraph">
-Seccomp filters can inspect syscall arguments. For example, you might allow open but only for files in a specific directory, or allow mmap but reject executable pages. The seccomp_rule_add_exact function and the SCMP_CMP macros let you add conditions:
-</p>
+<p class="site-block-paragraph">Rules can test syscall arguments. This program allows mmap only when argument 2 (the prot flags) has the PROT_EXEC bit clear, using SCMP_CMP_MASKED_EQ, which checks whether (arg &amp; mask) equals the value:</p>
 
 <pre><code class="language-c">#define _GNU_SOURCE
 #include &lt;stdio.h&gt;
 #include &lt;stdlib.h&gt;
 #include &lt;string.h&gt;
+#include &lt;errno.h&gt;
 #include &lt;seccomp.h&gt;
 #include &lt;sys/prctl.h&gt;
 #include &lt;sys/mman.h&gt;
@@ -319,51 +352,78 @@ int main(void) {
     }
 
     return 0;
-}
-</code></pre>
+}</code></pre>
 
-<p class="site-block-paragraph">
-The SCMP_CMP macro takes a register/argument number, a comparison operator, and a value. Argument 2 of mmap is the prot flags. SCMP_CMP_MASKED_EQ checks if (arg &amp; mask) equals value. This gives you fine-grained control over which operations are allowed based on their parameters.
-</p>
+<pre><code class="language-bash">gcc -o mmap_cond mmap_cond.c -lseccomp
+./mmap_cond</code></pre>
+
+<p class="site-block-paragraph">Under strace the two mmap calls get different answers from the same rule:</p>
+
+<pre><code class="language-text">seccomp(SECCOMP_SET_MODE_FILTER, 0, {len=18, filter=0x55a66d9f5310}) = 0
+mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7f0cf700b000
+mmap(NULL, 4096, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = -1 EPERM (Operation not permitted)
+mmap with PROT_EXEC: Operation not permitted
+Filter loaded with conditional mmap rule.
+mmap(NULL, 4096, PROT_READ|PROT_WRITE, ...) should succeed.
+Non-executable mmap succeeded.
+Attempting mmap with PROT_EXEC should fail.
+Executable mmap blocked as expected.
++++ exited with 0 +++</code></pre>
 
 <h2>Seccomp in Other Languages: Python and Go</h2>
 
-<p class="site-block-paragraph">
-Python and Go also have bindings to libseccomp. Here is a Python example using the seccomp module. Most Python distributions include python3-seccomp if you install it via apt:
-</p>
+<p class="site-block-paragraph">The Python bindings come from the apt package python3-seccomp, installed by the same apt-get line as above, and we ran them with the system /usr/bin/python3. The module has no DENY constant. On our runner it exported these names:</p>
+
+<pre><code class="language-text">['ALLOW', 'EQ', 'ERRNO', 'GE', 'GT', 'KILL', 'KILL_PROCESS', 'LE', 'LOG', 'LT', 'MASKED_EQ', 'NE', 'NOTIFY', 'TRACE', 'TRAP']</code></pre>
+
+<p class="site-block-paragraph">So the script uses ERRNO(errno.EPERM) as the deny action, on top of an ALLOW default, and blocks clone and clone3 alongside fork, execve and execveat:</p>
 
 <pre><code class="language-python">#!/usr/bin/env python3
 import sys
 import os
+import errno
 
 try:
     import seccomp
-    
+
+    # Default ALLOW; deny the process-creation syscalls with EPERM.
+    # (Adding ALLOW rules on top of an ALLOW default is rejected by libseccomp.)
     f = seccomp.SyscallFilter(seccomp.ALLOW)
-    f.add_rule(seccomp.ALLOW, 'read')
-    f.add_rule(seccomp.ALLOW, 'write')
-    f.add_rule(seccomp.ALLOW, 'exit_group')
-    f.add_rule(seccomp.DENY, 'execve')
-    f.add_rule(seccomp.DENY, 'fork')
+    deny = seccomp.ERRNO(errno.EPERM)
+    f.add_rule(deny, 'execve')
+    f.add_rule(deny, 'execveat')
+    f.add_rule(deny, 'fork')
+    # glibc's fork() is implemented with the clone syscall, not fork
+    f.add_rule(deny, 'clone')
+    f.add_rule(deny, 'clone3')
     f.load()
-    
+
     print("Seccomp filter loaded via Python seccomp module")
     print("Attempting os.fork()...")
-    
+
     try:
         os.fork()
         print("Fork succeeded (should not happen)")
     except OSError as e:
         print(f"Fork blocked: {e}")
-        
-except ImportError:
-    print("seccomp module not installed. Install with: pip3 install seccomp")
-    sys.exit(1)
-</code></pre>
 
-<p class="site-block-paragraph">
-In Go, you can use the libseccomp Go bindings:
-</p>
+except ImportError:
+    print("seccomp module not installed. Install with: sudo apt-get install python3-seccomp")
+    sys.exit(1)</code></pre>
+
+<pre><code class="language-bash">/usr/bin/python3 seccomp_demo.py</code></pre>
+
+<pre><code class="language-text">Seccomp filter loaded via Python seccomp module
+Attempting os.fork()...
+Fork blocked: [Errno 1] Operation not permitted
+exit status: 0</code></pre>
+
+<p class="site-block-paragraph">As in C, os.fork() reached the kernel as clone, and that is the rule that refused it:</p>
+
+<pre><code class="language-text">seccomp(SECCOMP_SET_MODE_FILTER, 0, {len=13, filter=0x991de50}) = 0
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f50f6289350) = -1 EPERM (Operation not permitted)</code></pre>
+
+<p class="site-block-paragraph">For Go we used github.com/seccomp/libseccomp-golang, which needs cgo and the libseccomp-dev headers. Syscall names are looked up with GetSyscallFromName, and AddRule takes the syscall first and the action second. The program blocks execve, execveat and fork but leaves clone allowed: os/exec itself starts the child with clone, and the Go process ran with several other pids beside the main one (strace below shows both).</p>
 
 <pre><code class="language-go">package main
 
@@ -371,11 +431,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+
 	seccomp "github.com/seccomp/libseccomp-golang"
 )
 
 func main() {
-	// Create filter: allow by default
+	// Create filter: allow by default.
+	// libseccomp-golang's NewFilter turns on TSYNC itself, so the filter is
+	// applied to every OS thread of the Go runtime, not just the calling one.
 	filter, err := seccomp.NewFilter(seccomp.ActAllow)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to create filter: %v\n", err)
@@ -383,10 +446,19 @@ func main() {
 	}
 	defer filter.Release()
 
-	// Add rules to block dangerous syscalls
-	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("execve"))
-	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("fork"))
-	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("clone"))
+	// Add rules to block dangerous syscalls.
+	// clone is NOT blocked: the Go runtime itself needs clone to start OS threads.
+	for _, name := range []string{"execve", "execveat", "fork"} {
+		sc, err := seccomp.GetSyscallFromName(name)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Unknown syscall %s: %v\n", name, err)
+			os.Exit(1)
+		}
+		if err := filter.AddRule(sc, seccomp.ActKillProcess); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to add rule for %s: %v\n", name, err)
+			os.Exit(1)
+		}
+	}
 
 	// Load filter into kernel
 	if err := filter.Load(); err != nil {
@@ -404,144 +476,132 @@ func main() {
 	} else {
 		fmt.Println("Exec succeeded (should not happen)")
 	}
-}
-</code></pre>
+}</code></pre>
 
-<p class="site-block-paragraph">
-To use the Go version, install the seccomp bindings: go get github.com/seccomp/libseccomp-golang. Then compile with go build and run. All three languages end up calling the same kernel mechanism, so the behavior is identical.
-</p>
+<pre><code class="language-bash">cd gosandbox
+go mod init seccompdemo
+go get github.com/seccomp/libseccomp-golang
+CGO_ENABLED=1 timeout 300 go build -o gosandbox .</code></pre>
 
-<h2>Comparing Seccomp With Other Sandboxing Approaches</h2>
+<p class="site-block-paragraph">The comment in the code about TSYNC is not something this run checked: our trace below does not include the load call or its flags, so treat that comment as unverified here. go get added libseccomp-golang v0.12.0 and the build succeeded. Running ./gosandbox/gosandbox printed:</p>
 
-<table>
-<tr>
-<th>Mechanism</th>
-<th>Kernel Support</th>
-<th>Granularity</th>
-<th>Performance</th>
-<th>Use Case</th>
-</tr>
-<tr>
-<td>Seccomp Filter</td>
-<td>Linux 3.5+</td>
-<td>Per syscall with args</td>
-<td>Negligible overhead</td>
-<td>Restrict unprivileged processes</td>
-</tr>
-<tr>
-<td>AppArmor</td>
-<td>Linux 2.6.36+</td>
-<td>Path-based files, caps</td>
-<td>Moderate overhead</td>
-<td>Mandatory access control, app profiles</td>
-</tr>
-<tr>
-<td>SELinux</td>
-<td>Linux 2.6+</td>
-<td>Mandatory access control</td>
-<td>Moderate to high overhead</td>
-<td>System-wide security policy</td>
-</tr>
-<tr>
-<td>Pledge (OpenBSD)</td>
-<td>OpenBSD 5.9+</td>
-<td>Predefined groups</td>
-<td>Negligible overhead</td>
-<td>Simplified seccomp for BSD</td>
-</tr>
-<tr>
-<td>Containers (cgroups)</td>
-<td>Linux 2.6.24+</td>
-<td>Resource isolation</td>
-<td>Varies</td>
-<td>Process group limits, not syscall filtering</td>
-</tr>
-</table>
+<pre><code class="language-text">Seccomp filter loaded via Go
+Attempting to execute /bin/bash...
+Exec blocked: signal: bad system call (core dumped)
+exit status: 0</code></pre>
 
-<p class="site-block-paragraph">
-Seccomp is lightweight, fine-grained, and in-kernel with no userspace round-trip. It is ideal for restricting what an already-running process can do. AppArmor and SELinux are more heavyweight and policy-centric, applying to all programs matching a profile. Containers isolate resources but do not filter syscalls by default (though you can combine them with seccomp). For comprehensive information on security mechanisms, refer to the <a href="/category/security/">security and Linux category</a> on this site.
-</p>
+<p class="site-block-paragraph">The Go process itself survived. os/exec started a child with clone (CLONE_VFORK), the child inherited the filter, and its execve of /bin/bash killed it with SIGSYS. cmd.Run() returned that as an error:</p>
+
+<pre><code class="language-text">[pid  5904] clone(child_stack=NULL, flags=CLONE_VM|CLONE_PIDFD|CLONE_VFORK|SIGCHLDstrace: Process 5910 attached
+ &lt;unfinished ...&gt;
+[pid  5910] execve("/bin/bash", ["/bin/bash"], 0x8c4c784a488 /* 127 vars */) = 59
+[pid  5904] &lt;... clone resumed&gt;, parent_tid=[11]) = 5910
+[pid  5910] +++ killed by SIGSYS (core dumped) +++
+[pid  5905] --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_DUMPED, si_pid=5910, si_uid=1001, si_status=SIGSYS, si_utime=0, si_stime=1 /* 0.01 s */} ---
+...
+Exec blocked: signal: bad system call (core dumped)
+[pid  5907] +++ exited with 0 +++
+[pid  5908] +++ exited with 0 +++
+[pid  5905] +++ exited with 0 +++
+[pid  5906] +++ exited with 0 +++
++++ exited with 0 +++</code></pre>
+
+<h2>What This Run Shows About Seccomp's Scope</h2>
+
+<p class="site-block-paragraph">This run only exercised seccomp, so we are not putting numbers or feature claims about AppArmor, SELinux, OpenBSD's pledge or cgroups next to it. What the run does show is the shape of seccomp: a per-syscall decision, optionally on argument values, set up by the process itself before it runs the risky part, and kept by its children. For other material on this topic, see the <a href="/category/security/">security and Linux category</a>.</p>
 
 <h2>Common Mistakes and Gotchas</h2>
 
-<p class="site-block-paragraph">
-One frequent mistake is forgetting to allow exit or exit_group. If your filter denies all exits, the process cannot terminate normally and lingers as a zombie or gets stuck. Always whitelist exit_group and exit if you use a default-deny policy.
-</p>
+<p class="site-block-paragraph"><strong>Expecting a SIGSYS handler to run with a kill action.</strong> Our first program installed a handler and used SCMP_ACT_KILL_PROCESS; it died with a core dump and the handler printed nothing. If you want to handle the denial in a signal handler, the action is SCMP_ACT_TRAP: seccomp(2) describes the trap action as the kernel sending a thread-directed SIGSYS signal to the triggering thread.</p>
 
-<p class="site-block-paragraph">
-Another gotcha is not accounting for syscall number differences between architectures. A syscall that is execve on x86_64 (number 59) is different on arm64 or x86. Use SCMP_SYS(execve) in libseccomp to handle this automatically, not raw numbers.
-</p>
+<p class="site-block-paragraph"><strong>Blocking the fork syscall and thinking fork() is blocked.</strong> In both the allowlist C program and the Python script, fork() reached the kernel as clone. In the C program, the default ERRNO action refused it because clone was not on the allowlist. In Python, the clone rule refused it. A rule on fork alone would not have caught either one.</p>
 
-<p class="site-block-paragraph">
-Third, ordering matters if you mix allow and deny rules on the same syscall. The kernel evaluates from first to last. If you add ALLOW then DENY for the same syscall with different argument conditions, the first match wins. This can lead to unexpected behavior. Keep your policy logic simple and use either all-whitelist or all-blacklist when possible.
-</p>
+<p class="site-block-paragraph"><strong>Blocking clone in a Go program.</strong> In our Go trace, os/exec started the child with clone, and the process ran with several other pids (5905 to 5908) beside the main one (5904). Our Go program blocks execve, execveat and fork and leaves clone allowed; we did not run a version that blocks clone.</p>
 
-<p class="site-block-paragraph">
-Fourth, seccomp filters are per-thread in some contexts. When a thread calls seccomp_load, only that thread gets the filter. Other threads in the same process may not have it yet. For single-threaded programs or if you load the filter very early (in main before creating threads), this is not a problem. For multithreaded services, consider using SECCOMP_SET_MODE_FILTER with the PR_SET_NO_NEW_PRIVS option set first to prevent circumvention.
-</p>
+<p class="site-block-paragraph"><strong>Mixing up libc wrappers and syscalls.</strong> execv, execl and friends are libc functions layered on top of execve(2). The syscalls to block for program execution are execve and execveat, which is what the Python and Go examples do.</p>
 
-<p class="site-block-paragraph">
-Fifth, be aware that some syscalls have multiple entry points or variants. For example, execve, execveat, and execv all invoke execution. Blocking one but not the other leaves a gap. Use strace to run your application and log all syscalls it makes. Run the command strace -c ./your_app to get a summary table at the end. Cross-reference against your filter to find gaps. The trace will show frequencies and counts, helping you identify whether you have covered the most common code paths.
-</p>
+<p class="site-block-paragraph"><strong>Writing an allowlist from your own code instead of from a trace.</strong> In the allowlist run, glibc's own fstat and dup calls came back EPERM. Build the list from what strace shows your program calling, not from what you think it calls.</p>
+
+<p class="site-block-paragraph"><strong>Forgetting other threads.</strong> A filter applies to the thread that loads it. seccomp(2) documents SECCOMP_FILTER_FLAG_TSYNC, which on adding a new filter will synchronize all other threads of the calling process to the same seccomp filter tree. Setting no_new_privs is a separate requirement for loading the filter and does nothing for other threads. Our C and Python programs were single-threaded at load time, so this did not come up there.</p>
 
 <h2>Testing and Verification</h2>
 
-<p class="site-block-paragraph">
-To verify that your seccomp filter is actually loaded and working, compile and run your program under strace with the -f flag to follow all syscalls, including across fork/clone. After you load the filter, run with strace -e trace=seccomp,prctl ./your_app to see the seccomp loading syscalls. For a full trace with blocked syscall attempts, run strace -e trace=execve,fork,clone ./your_app. The strace output will show syscall attempts that result in signal delivery (SIGSYS) or errno returns, depending on your SCMP_ACT choice. For more on inspecting syscalls with strace, see the guide on using strace to debug Linux system call errors.
-</p>
+<p class="site-block-paragraph">To see the filter being installed, trace the seccomp and prctl calls:</p>
 
-<p class="site-block-paragraph">
-You can also check /proc/self/status while the process is running. The Seccomp line will display the filter mode:
-</p>
+<pre><code class="language-bash">strace -e trace=seccomp,prctl ./sandbox_demo</code></pre>
 
-<pre><code class="language-bash">grep Seccomp /proc/self/status
-</code></pre>
+<p class="site-block-paragraph">Most of the lines are libseccomp probing kernel features with deliberately invalid calls (the EFAULT and EINVAL results). The last two are the ones that matter:</p>
 
-<p class="site-block-paragraph">
-The kernel reports 0 for no seccomp, 1 for strict mode, and 2 for filter mode. Run this command inside a process that has loaded your filter to confirm filter mode 2 is active. This is a quick way to verify the kernel applied your policy without running strace.
-</p>
+<pre><code class="language-text">seccomp(SECCOMP_SET_MODE_STRICT, 0x1, NULL) = -1 EINVAL (Invalid argument)
+seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, NULL) = -1 EFAULT (Bad address)
+...
+prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)  = 0
+seccomp(SECCOMP_SET_MODE_FILTER, 0, {len=11, filter=0x55cfc078a980}) = 0
+Seccomp filter loaded. Attempting to exec /bin/sh...
++++ killed by SIGSYS (core dumped) +++</code></pre>
+
+<p class="site-block-paragraph">For a list of every syscall a program makes and which ones failed, strace -c gives a summary table:</p>
+
+<pre><code class="language-bash">strace -c ./allowlist_demo</code></pre>
+
+<pre><code class="language-text">% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+...
+  0.00    0.000000           0         4         1 fstat
+  0.00    0.000000           0        12           mmap
+...
+  0.00    0.000000           0         1         1 dup
+  0.00    0.000000           0         1         1 clone
+...
+  0.00    0.000000           0        10         6 seccomp
+...
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.000000           0        57        10 total</code></pre>
+
+<p class="site-block-paragraph">The counts include program startup and libseccomp's own probes, not just the code after the filter loaded. The time column is all zeros on this short program, so it tells you nothing about cost.</p>
+
+<p class="site-block-paragraph">You can also read the seccomp state from /proc. From a plain shell:</p>
+
+<pre><code class="language-bash">grep Seccomp /proc/self/status</code></pre>
+
+<pre><code class="language-text">Seccomp:	0
+Seccomp_filters:	0</code></pre>
+
+<p class="site-block-paragraph">That shows the grep process itself, which has no filter. To see a filter there, we ran the same grep through execv from a Python process that had loaded a one-rule filter (denying mount). This time the output was:</p>
+
+<pre><code class="language-text">Seccomp:	2
+Seccomp_filters:	1</code></pre>
+
+<p class="site-block-paragraph">In this field 2 means SECCOMP_MODE_FILTER (0 is disabled, 1 strict). The filter survived the execve into grep, matching seccomp(2): if execve is allowed, the existing filters will be preserved across a call to execve.</p>
 
 <h2>Integration With Real Applications</h2>
 
-<p class="site-block-paragraph">
-In practice, seccomp filters are most useful when integrated into application startup before untrusted code runs. A web server might load a filter that allows only read, write, and mmap to its data directory and denies fork/execve so it cannot spawn shells. A Java runtime or container system (Docker, podman) can apply seccomp profiles to sandboxed processes. For understanding file descriptor and resource limits that complement seccomp, see the article on <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits, socket leaks, and ulimit</a>.
-</p>
-
-<p class="site-block-paragraph">
-Most cloud orchestration platforms support specifying a seccomp policy as part of a container or pod manifest. The policy is usually expressed as a JSON file listing allowed and blocked syscalls, then passed to the container runtime. The runtime translates it to a seccomp filter and loads it in the kernel before the application runs.
-</p>
+<p class="site-block-paragraph">The pattern that held across every run is: set up what you need, load the filter, then do the risky work. Because the filter is inherited by children and kept across execve, a small launcher can load a filter and then exec the real program, which is exactly what our /proc test did with grep. The Go run shows the other half: children started after the filter is loaded are bound by it too. Seccomp limits which syscalls run, not how many resources a process holds; for that side see <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits, socket leaks, and ulimit</a>.</p>
 
 <h2>FAQ</h2>
 
 <h3>Can seccomp be bypassed?</h3>
-<p class="site-block-paragraph">
-No, not from the process itself. Seccomp is enforced by the kernel at the CPU level. The only way to disable or change a seccomp filter is if the process had CAP_SYS_ADMIN capability before loading the filter, but once loaded with no-new-privs set, the process cannot escalate. Use PR_SET_NO_NEW_PRIVS before loading the filter to prevent privilege escalation bypasses.
-</p>
+<p class="site-block-paragraph">Our run did not attempt a bypass. What it showed is that the filter stayed in force through execve and in child processes, and that libseccomp set no_new_privs before loading. seccomp(2) requires either that bit or CAP_SYS_ADMIN to load a filter, and describes adding further filters if the current filter allows the seccomp or prctl call.</p>
 
-<h3>What action should I use for denied syscalls?</h3>
-<p class="site-block-paragraph">
-SCMP_ACT_ALLOW for syscalls you want to allow. For denial, choose between SCMP_ACT_ERRNO(error) which returns an error code (like EPERM or ENOTSUP) and lets the process continue, or SCMP_ACT_KILL_PROCESS which terminates the process immediately. SCMP_ACT_TRAP sends SIGSYS signal to the process, letting it handle the denial in a signal handler. Use ERRNO for recoverable denials, KILL_PROCESS for security-critical ones.
-</p>
+<h3>Which action should a filter use for denied syscalls?</h3>
+<p class="site-block-paragraph">It depends on what should happen next. SCMP_ACT_ERRNO returns the errno you pick (EPERM in our runs) and the program carries on, as the allowlist and mmap programs did. SCMP_ACT_KILL_PROCESS ended our process with SIGSYS and a core dump, with no chance to handle it. SCMP_ACT_TRAP sends SIGSYS so a handler can run. The kernel on our runner listed kill_process, kill_thread, trap, errno, user_notif, trace, log and allow as available.</p>
 
-<h3>How do I debug what syscalls my app needs?</h3>
-<p class="site-block-paragraph">
-Run strace -c ./your_app to get a summary of all syscalls used. Use strace -e trace=file ./your_app to see only file I/O syscalls, strace -e trace=network for network syscalls, and so on. Build your filter around the syscalls you see. Then test your filter and gradually reduce the allowed set as you verify it still works.
-</p>
+<h3>How do you find out which syscalls a program needs?</h3>
+<p class="site-block-paragraph">Run it under strace -c for a summary, or under strace with -e trace= to see specific calls with their arguments and results. Our traces are what revealed that fork() goes out as clone and that glibc makes fstat and dup calls the program never wrote.</p>
 
-<h3>Can I apply seccomp to a running process?</h3>
-<p class="site-block-paragraph">
-Only from within the process itself or via ptrace if you are root. Seccomp is per-process and per-thread, so there is no way to externally attach a filter to an already-running process without ptrace. The process must call prctl(PR_SET_SECCOMP, ...) or libseccomp_load() itself or be hooked by a debugger.
-</p>
+<h3>Can seccomp be applied to a process that is already running?</h3>
+<p class="site-block-paragraph">Every program here loaded its filter on itself, and the run did not try attaching one to another process. To restrict a program you did not write, load the filter in a launcher and exec the program, as our /proc test did with grep.</p>
 
-<h3>Does seccomp slow down my application?</h3>
-<p class="site-block-paragraph">
-Allowed syscalls have negligible overhead. The filter is a simple BPF program evaluated in-kernel with no context switches. Denied syscalls incur a small kernel overhead to check and reject them, but this is negligible compared to the syscall itself. Modern systems have very fast seccomp filter evaluation.
-</p>
+<h3>Does seccomp slow down an application?</h3>
+<p class="site-block-paragraph">We did not measure it. The strace -c timings on our runner were all zero for a program this short, which is not a measurement of filter cost.</p>
 
-<h3>Can I use seccomp with shared libraries or dynamically loaded code?</h3>
-<p class="site-block-paragraph">
-Yes. Seccomp is applied to the entire process and all its threads. If a shared library makes a syscall, the filter applies. This is actually a strength: you can restrict an untrusted third-party library without modifying its code. Load the filter early, before calling the library.
-</p>
+<h3>Does seccomp apply to shared libraries and dynamically loaded code?</h3>
+<p class="site-block-paragraph">Syscalls made by library code go through the same filter. The allowlist run showed this directly: glibc's own fstat and dup calls were refused. In a multithreaded program, make sure the filter reaches every thread (see the TSYNC note above).</p>
+
+<p class="site-block-paragraph"><em>Corrections, December 02, 2026: The earlier allowlist and mmap examples did not compile (they lacked #include &lt;errno.h&gt;), the Python example used a nonexistent seccomp.DENY and a pip install instead of the apt package python3-seccomp, and the Go example used the wrong libseccomp-golang API and blocked clone; all are fixed above. Blocking only the fork syscall does not stop fork() on our runner, because glibc issues clone.</em></p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://man7.org/linux/man-pages/man2/seccomp.2.html">seccomp(2) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man5/proc_pid_status.5.html">proc_pid_status(5) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man3/exec.3.html">exec(3) - Linux manual page</a></li><li><a href="https://docs.kernel.org/userspace-api/seccomp_filter.html">Seccomp BPF (SECure COMPuting with filters)</a></li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/programmerStories/linux-processes-and-syscalls.html">Linux Processes and System Calls, Traced With strace</a></li><li><a href="/category/security/">Security and Linux</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>
