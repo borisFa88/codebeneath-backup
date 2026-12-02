@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Python asyncio Event Loop and Thread Safety: When to Use run_in_executor | Code Beneath" />
 <meta name="twitter:description" content="Learn when to use Python asyncio run_in_executor for blocking I/O. Complete examples, thread pool patterns, and performance measurements for production async code." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python asyncio Event Loop and Thread Safety: When to Use run_in_executor", "name": "Python asyncio Event Loop and Thread Safety: When to Use run_in_executor", "description": "Learn when to use Python asyncio run_in_executor for blocking I/O. Complete examples, thread pool patterns, and performance measurements for production async code.", "url": "https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html", "inLanguage": "en-US", "dateModified": "2026-11-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python asyncio Event Loop and Thread Safety: When to Use run_in_executor", "name": "Python asyncio Event Loop and Thread Safety: When to Use run_in_executor", "description": "Learn when to use Python asyncio run_in_executor for blocking I/O. Complete examples, thread pool patterns, and performance measurements for production async code.", "url": "https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Python asyncio Event Loop and Thread Safety: When to Use run_in_executor", "item": "https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,8 +47,9 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Python asyncio Event Loop and Thread Safety: When to Use run_in_executor</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-02">November 2, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> a blocking call such as time.sleep or a synchronous database query stops the whole event loop, so hand it to loop.run_in_executor(None, func, *args) or asyncio.to_thread(func, *args). In our test, five PostgreSQL queries that each waited 0.5 s took 2.58 s on the loop and 0.53 s in the executor. The default pool has min(32, CPUs + 4) threads, 6 on our 2-vCPU runner, and that pool size, not thread overhead, is what slowed 100 short blocking calls: 0.53 s on the default pool, 0.05 s on 100 threads, the same as pure async.</p>
 <p class="site-block-paragraph">The asyncio event loop is single-threaded. When you call a blocking function inside an async context, you freeze the entire loop, and all other coroutines starve. The standard solution is to push blocking work to a thread pool using <code>run_in_executor</code>, but many engineers misunderstand when to reach for it, how it actually works, and what performance tradeoffs exist. This article walks through a python asyncio run in executor blocking io example and shows you the internals, the gotchas, and when a pure async solution is genuinely better.</p>
 
 <h2>The Problem: Blocking Code in the Event Loop</h2>
@@ -58,19 +59,28 @@
 <pre><code class="language-python">import asyncio
 import time
 
+START = time.perf_counter()
+
+
+def t():
+    return f"{time.perf_counter() - START:.2f}s"
+
+
 async def bad_example():
-    print("Start:", time.time())
-    time.sleep(2)  # Blocks the entire loop
-    print("End:", time.time())
+    print("bad_example start at", t())
+    time.sleep(2)  # blocks the whole event loop
+    print("bad_example end at", t())
     return "done"
+
 
 async def other_work():
     for i in range(5):
-        print(f"Work {i} at {time.time()}")
+        print(f"Work {i} at {t()}")
         await asyncio.sleep(0.2)
 
+
 async def main():
-    # These should run concurrently
+    # These should run concurrently, but time.sleep never yields to the loop
     task1 = asyncio.create_task(bad_example())
     task2 = asyncio.create_task(other_work())
     await asyncio.gather(task1, task2)
@@ -78,135 +88,153 @@ async def main():
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">Run this. You will see that <code>other_work</code> does not print until after <code>bad_example</code> completes its 2 second sleep. The loop never yields. Now let's fix it with <code>run_in_executor</code>.</p>
+<p class="site-block-paragraph">Output on our runner (Python 3.12.3, Ubuntu 24.04, 2 vCPUs):</p>
+
+<pre><code class="language-bash">$ python ex1_blocking.py
+bad_example start at 0.00s
+bad_example end at 2.00s
+Work 0 at 2.00s
+Work 1 at 2.20s
+Work 2 at 2.40s
+Work 3 at 2.60s
+Work 4 at 2.80s
+</code></pre>
+
+<p class="site-block-paragraph"><code>other_work</code> does not print once until <code>bad_example</code> has finished its 2 second sleep: time.sleep never gives control back to the loop. Now let's fix it with <code>run_in_executor</code>.</p>
 
 <h2>Understanding run_in_executor</h2>
 
-<p class="site-block-paragraph">The <code>run_in_executor</code> method pushes a blocking function call to a thread pool, allowing the event loop to continue. By default, it uses a <code>ThreadPoolExecutor</code> with a modest number of worker threads (typically equal to the number of CPU cores plus 5). The loop yields, other coroutines run, and when the thread finishes the blocking work, the result bubbles back as an awaitable.</p>
+<p class="site-block-paragraph">The <code>run_in_executor</code> method pushes a blocking function call to a thread pool, allowing the event loop to continue. By default it uses the loop's <code>ThreadPoolExecutor</code>, whose size is min(32, os.cpu_count() + 4) since Python 3.8 (os.process_cpu_count() instead of os.cpu_count() since 3.13): 6 threads on our 2-vCPU runner. The loop yields, other coroutines run, and when the thread finishes the blocking work, the result bubbles back as an awaitable.</p>
 
 <pre><code class="language-python">import asyncio
 import time
 
-async def blocking_work():
-    # This runs in a thread, not blocking the loop
+START = time.perf_counter()
+
+
+def t():
+    return f"{time.perf_counter() - START:.2f}s"
+
+
+def blocking_work():  # a plain function: run_in_executor calls it in a worker thread
     time.sleep(2)
     return "result from thread"
 
+
 async def other_work():
     for i in range(5):
-        print(f"Work {i} at {time.time()}")
+        print(f"Work {i} at {t()}")
         await asyncio.sleep(0.2)
 
+
 async def main():
-    loop = asyncio.get_event_loop()
-    
-    # Offload blocking_work to thread pool
-    task1 = asyncio.create_task(
-        loop.run_in_executor(None, blocking_work)
-    )
-    task2 = asyncio.create_task(other_work())
-    
-    results = await asyncio.gather(task1, task2)
-    print("Results:", results)
+    loop = asyncio.get_running_loop()
+    # run_in_executor returns a Future: hand it to gather as it is
+    results = await asyncio.gather(loop.run_in_executor(None, blocking_work), other_work())
+    print("Results:", results, "at", t())
 
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">Now <code>other_work</code> runs concurrently with the sleep in the thread. The loop does not block. Print timestamps to confirm timing interleaves.</p>
+<pre><code class="language-bash">$ python ex2_executor.py
+Work 0 at 0.00s
+Work 1 at 0.20s
+Work 2 at 0.40s
+Work 3 at 0.60s
+Work 4 at 0.80s
+Results: ['result from thread', None] at 2.00s
+</code></pre>
+
+<p class="site-block-paragraph">Now <code>other_work</code> prints every 0.2 s from the start, and the thread's result arrives at 2.00 s. Note that <code>blocking_work</code> is a plain function: run_in_executor calls it in a thread. The version first published here made it an <code>async def</code> and passed the Future from run_in_executor to <code>asyncio.create_task</code>, which only takes coroutines; it crashed with "TypeError: a coroutine was expected, got &lt;Future pending ...&gt;", and the sleep never ran.</p>
 
 <h2>Real-World Case: Database Queries</h2>
 
-<p class="site-block-paragraph">A common pattern is synchronous database libraries (psycopg2, pymysql, sqlite3) running inside async code. These are blocking, so they belong in an executor. Here is a realistic example with PostgreSQL:</p>
+<p class="site-block-paragraph">A common pattern is synchronous database libraries (psycopg2, pymysql, sqlite3) running inside async code. These are blocking, so they belong in an executor. Here is an example with PostgreSQL. Each query also waits 0.5 s in the server (pg_sleep), so the difference is easy to see, and the program runs the same five queries both ways:</p>
 
 <pre><code class="language-python">import asyncio
-import psycopg2
 import time
 
+import psycopg2
+
+
 def query_db(query, params=None):
-    """Synchronous database call. Blocks."""
-    conn = psycopg2.connect(
-        host="localhost",
-        database="testdb",
-        user="postgres",
-        password="password"
-    )
-    cursor = conn.cursor()
+    """Synchronous database call: blocks the thread that runs it."""
+    conn = psycopg2.connect(host="localhost", dbname="testdb", user="postgres", password="password")
     try:
-        cursor.execute(query, params or ())
-        results = cursor.fetchall()
-        return results
+        with conn.cursor() as cursor:
+            cursor.execute(query, params or ())
+            return cursor.fetchall()
     finally:
-        cursor.close()
         conn.close()
 
+
+QUERY = "SELECT id, name, pg_sleep(0.5) FROM users WHERE id = %s"  # every query takes 0.5 s
+
+
+async def fetch_user_on_loop(user_id):
+    return query_db(QUERY, (user_id,))  # runs on the event loop thread and blocks it
+
+
 async def fetch_user(user_id):
-    """Async wrapper around sync DB call."""
-    loop = asyncio.get_event_loop()
-    result = await loop.run_in_executor(
-        None,
-        query_db,
-        "SELECT * FROM users WHERE id = %s",
-        (user_id,)
-    )
-    return result
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, query_db, QUERY, (user_id,))
+
 
 async def main():
-    start = time.time()
-    
-    # Fetch 5 users concurrently
-    tasks = [fetch_user(i) for i in range(1, 6)]
-    results = await asyncio.gather(*tasks)
-    
-    elapsed = time.time() - start
-    print(f"Fetched {len(results)} users in {elapsed:.2f}s")
-    for i, user in enumerate(results, 1):
-        print(f"User {i}: {user}")
+    for name, fetch in (("on the loop", fetch_user_on_loop), ("in the executor", fetch_user)):
+        start = time.perf_counter()
+        results = await asyncio.gather(*(fetch(i) for i in range(1, 6)))
+        names = [rows[0][1] for rows in results]
+        print(f"{name:16} 5 queries in {time.perf_counter() - start:.2f}s: {names}")
 
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">Without the executor, each query would block the loop sequentially, taking roughly 5 times as long. With the executor, multiple queries run in parallel threads.</p>
+<pre><code class="language-bash">$ python ex3_db.py
+on the loop      5 queries in 2.58s: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve']
+in the executor  5 queries in 0.53s: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve']
+</code></pre>
+
+<p class="site-block-paragraph">On our runner (PostgreSQL 16.16, psycopg2 2.9.13), the five queries took 2.58 s on the loop (2.55 s on a second runner), one after another, and 0.53 s in the executor, where they waited for the server at the same time.</p>
 
 <h2>Providing a Custom Executor</h2>
 
 <p class="site-block-paragraph">The default executor works fine for many cases, but you can configure a custom one to control thread count, naming, or other attributes:</p>
 
 <pre><code class="language-python">import asyncio
-import concurrent.futures
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+
 def blocking_cpu_work(n):
-    """Simulate CPU-bound work."""
+    """Some CPU work, then 0.5 s of simulated blocking I/O."""
     total = 0
     for i in range(n):
         total += i
-    time.sleep(0.5)  # Simulate I/O
+    time.sleep(0.5)
     return total
 
+
 async def main():
-    # Create a custom thread pool
     executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="worker")
-    loop = asyncio.get_event_loop()
-    loop.set_default_executor(executor)
-    
-    # Now all run_in_executor calls use this pool by default
-    tasks = [
-        asyncio.create_task(
-            loop.run_in_executor(None, blocking_cpu_work, 1_000_000)
-        )
-        for _ in range(4)
-    ]
-    
-    results = await asyncio.gather(*tasks)
+    loop = asyncio.get_running_loop()
+    loop.set_default_executor(executor)  # run_in_executor(None, ...) now uses this pool
+
+    start = time.perf_counter()
+    results = await asyncio.gather(*(loop.run_in_executor(None, blocking_cpu_work, 1_000_000) for _ in range(4)))
     print("Results:", results)
-    
+    print(f"4 calls on 4 workers in {time.perf_counter() - start:.2f}s")
     executor.shutdown(wait=True)
 
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">You can also pass a specific executor to a single call, bypassing the default.</p>
+<pre><code class="language-bash">$ python ex4_custom.py
+Results: [499999500000, 499999500000, 499999500000, 499999500000]
+4 calls on 4 workers in 0.58s
+</code></pre>
+
+<p class="site-block-paragraph">Four calls on four workers finish together, in about the 0.5 s each one sleeps plus its loop. The version first published here wrapped each call in <code>asyncio.create_task</code> and crashed with the same TypeError. You can also pass a specific executor to a single call, bypassing the default.</p>
 
 <h2>When NOT to Use run_in_executor</h2>
 
@@ -224,9 +252,9 @@ asyncio.run(main())
 <tbody>
 <tr style="border-bottom:1px solid #ccc;">
 <td style="padding:0.75em;"><code>run_in_executor</code></td>
-<td style="padding:0.75em;">High (threads are expensive)</td>
+<td style="padding:0.75em;">One pool thread per running call; the rest wait in a queue</td>
 <td style="padding:0.75em;">Low (simple wrapping)</td>
-<td style="padding:0.75em;">Legacy sync libs, CPU work</td>
+<td style="padding:0.75em;">Legacy sync libs; CPU work only with a process pool</td>
 </tr>
 <tr style="border-bottom:1px solid #ccc;">
 <td style="padding:0.75em;">Async library (aiopg, motor)</td>
@@ -247,64 +275,64 @@ asyncio.run(main())
 
 <h2>Performance Measurement: Executor vs. Async</h2>
 
-<p class="site-block-paragraph">Let's measure the actual overhead. Here's a test that simulates 100 small I/O operations:</p>
+<p class="site-block-paragraph">Let's measure. This test runs 100 blocking sleeps of 10 to 50 ms three ways: on the default executor, on a pool of 100 threads, and as pure async sleeps:</p>
 
 <pre><code class="language-python">import asyncio
-import time
+import os
 import random
+import time
+from concurrent.futures import ThreadPoolExecutor
 
-# Simulated sync I/O
+
 def sync_io_call(duration):
-    """Blocks for a random short duration."""
-    time.sleep(duration)
-    return f"done in {duration:.3f}s"
+    time.sleep(duration)  # stand-in for blocking I/O
+    return duration
 
-# Truly async I/O
+
 async def async_io_call(duration):
-    """Non-blocking sleep."""
-    await asyncio.sleep(duration)
-    return f"done in {duration:.3f}s"
+    await asyncio.sleep(duration)  # non-blocking
+    return duration
 
-async def benchmark_executor():
-    """Using run_in_executor."""
-    loop = asyncio.get_event_loop()
-    
-    durations = [random.uniform(0.01, 0.05) for _ in range(100)]
-    tasks = [
-        loop.run_in_executor(None, sync_io_call, d)
-        for d in durations
-    ]
-    
-    start = time.time()
-    await asyncio.gather(*tasks)
-    return time.time() - start
 
-async def benchmark_pure_async():
-    """Using pure async."""
-    durations = [random.uniform(0.01, 0.05) for _ in range(100)]
-    tasks = [async_io_call(d) for d in durations]
-    
-    start = time.time()
-    await asyncio.gather(*tasks)
-    return time.time() - start
+async def run_executor(durations, executor=None):
+    loop = asyncio.get_running_loop()
+    start = time.perf_counter()
+    await asyncio.gather(*(loop.run_in_executor(executor, sync_io_call, d) for d in durations))
+    return time.perf_counter() - start
+
+
+async def run_async(durations):
+    start = time.perf_counter()
+    await asyncio.gather(*(async_io_call(d) for d in durations))
+    return time.perf_counter() - start
+
 
 async def main():
-    # Warm up
-    await benchmark_executor()
-    await benchmark_pure_async()
-    
-    # Measure
-    executor_time = await benchmark_executor()
-    async_time = await benchmark_pure_async()
-    
-    print(f"Executor time:   {executor_time:.3f}s")
-    print(f"Pure async time: {async_time:.3f}s")
-    print(f"Overhead ratio:  {executor_time / async_time:.2f}x")
+    random.seed(1)
+    durations = [random.uniform(0.01, 0.05) for _ in range(100)]
+    default_workers = ThreadPoolExecutor()._max_workers  # private attribute, read for display only
+    print(f"cpu_count={os.cpu_count()}, default executor max_workers={default_workers}")
+    big = ThreadPoolExecutor(max_workers=100)
+    await run_executor(durations)  # warm up both pools: threads are created on first use
+    await run_executor(durations, big)
+    print(f"executor, default pool: {await run_executor(durations):.3f}s")
+    print(f"executor, 100 threads:  {await run_executor(durations, big):.3f}s")
+    print(f"pure async:             {await run_async(durations):.3f}s")
+    print(f"longest single sleep:   {max(durations):.3f}s, all sleeps added up: {sum(durations):.3f}s")
+    big.shutdown()
 
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">Run this on your machine. You'll typically see the executor version takes 2-5x longer due to thread creation, context switching, and GIL contention. For a single blocking call, this doesn't matter. For thousands of concurrent I/O operations, it becomes a bottleneck.</p>
+<pre><code class="language-bash">$ python ex5_bench.py
+cpu_count=2, default executor max_workers=6
+executor, default pool: 0.528s
+executor, 100 threads:  0.052s
+pure async:             0.050s
+longest single sleep:   0.050s, all sleeps added up: 3.050s
+</code></pre>
+
+<p class="site-block-paragraph">On the default pool the 100 calls took 0.53 s, about ten times the 0.05 s of pure async (the version first published here reported that as its "overhead ratio": 10.91x and 9.88x on our two runs). On a pool of 100 threads the executor took 0.05 s too. The default pool has 6 threads here, so most calls waited in its queue: the cost was the pool size, not thread creation or switching. For a single blocking call this doesn't matter; for many concurrent ones, size the pool for them.</p>
 
 <h2>Thread Pool Size and Queue Buildup</h2>
 
@@ -344,7 +372,7 @@ async def main():
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">This takes roughly 10 seconds (10 tasks x 2s / 2 threads = 10s), even though you submitted them all at once. The first two run immediately, then the queue blocks and waits. If your workload is truly I/O-bound, increase max_workers. If it's CPU-bound, you're limited by the number of cores.</p>
+<p class="site-block-paragraph">It took 10.0 s on our runner (10 tasks x 2 s / 2 threads), even though you submitted them all at once. The first two run immediately; the other eight wait in the pool's queue. If your workload is I/O-bound, increase max_workers. If it is CPU-bound Python code, more threads do not help, because of the GIL; use a process pool.</p>
 
 <h2>Exception Handling in Executors</h2>
 
@@ -366,15 +394,15 @@ async def main():
 asyncio.run(main())
 </code></pre>
 
-<p class="site-block-paragraph">The exception is wrapped in a Future and unwrapped when you await it. This is identical to exception handling in regular async code.</p>
+<p class="site-block-paragraph">It prints "Caught exception: Something went wrong in the thread". The exception travels in the Future and is raised again when you await it. This is identical to exception handling in regular async code.</p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">1. Forgetting to pass a callable: <code>run_in_executor(None, query_db(user_id))</code> runs the function immediately in the calling coroutine. Pass <code>query_db</code> and args separately: <code>run_in_executor(None, query_db, user_id)</code>.</p>
 
-<p class="site-block-paragraph">2. Using <code>run_in_executor</code> for CPU-bound work expecting speedup: threads on Python face GIL contention. For true parallelism on CPU tasks, use <code>ProcessPoolExecutor</code> (with caveats) or multiprocessing directly.</p>
+<p class="site-block-paragraph">2. Using <code>run_in_executor</code> for CPU-bound work expecting speedup: in CPython only one thread runs Python code at a time (the GIL). For true parallelism on CPU tasks, use <code>ProcessPoolExecutor</code> (with caveats) or multiprocessing directly.</p>
 
-<p class="site-block-paragraph">3. Assuming zero overhead: threads have real cost. Context switches, memory per thread, and synchronization all add up. If you can use a native async library, do so.</p>
+<p class="site-block-paragraph">3. Assuming unlimited parallelism: the default pool runs min(32, CPUs + 4) calls at once and queues the rest. In our benchmark that queue, not thread overhead, was the whole difference from pure async. If you can use a native async library, do so.</p>
 
 <p class="site-block-paragraph">4. Not tuning max_workers for your workload: too few threads means queue buildup and poor concurrency. Too many wastes memory and CPU. Profile your specific use case.</p>
 
@@ -382,23 +410,84 @@ asyncio.run(main())
 
 <h3>Can I use run_in_executor with ProcessPoolExecutor for CPU work?</h3>
 
-<p class="site-block-paragraph">Yes, but it's rarely better than alternatives. Process pools have even higher overhead than thread pools (pickling, IPC). For CPU-bound work, consider using a dedicated CPU worker process pool outside asyncio, or use libraries like Ray. For most web backends, you don't need CPU parallelism.</p>
+<p class="site-block-paragraph">Yes: pass the pool as the first argument, <code>await loop.run_in_executor(process_pool, func, *args)</code>. A ProcessPoolExecutor runs the function in another process, which side-steps the GIL, but only picklable functions, arguments and results can cross to it, and each call pays for sending them between the processes.</p>
 
 <h3>Does run_in_executor release the GIL?</h3>
 
-<p class="site-block-paragraph">Not fully. Pure Python code in threads still contends for the GIL. Native C extensions (like those in database drivers) release the GIL during I/O, which is why psycopg2 or pymysql in threads works reasonably well. But you don't get true parallelism for Python bytecode.</p>
+<p class="site-block-paragraph">run_in_executor does not change the GIL: in CPython only one thread runs Python code at a time. Waiting is different: our five psycopg2 queries, each waiting 0.5 s in the server, finished together in 0.53 s on five threads. CPU-bound Python code gets no such parallelism from threads. (For a wider comparison of Python with Java and C++, see <a href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++</a>; for how Go schedules blocking work, see <a href="/nonJava/goroutines-vs-os-threads.html">goroutines vs OS threads</a>.)</p>
 
 <h3>What's the difference between run_in_executor and asyncio.to_thread (Python 3.9+)?</h3>
 
-<p class="site-block-paragraph"><code>asyncio.to_thread</code> is a simpler wrapper around <code>run_in_executor</code> with automatic default executor management. Under the hood, it's identical. Use <code>to_thread</code> for new code if you're on 3.9+, it's cleaner.</p>
+<p class="site-block-paragraph">Both run the function on a thread of the loop's default executor, but <code>asyncio.to_thread</code> (Python 3.9+) also passes the current contextvars.Context to that thread, and run_in_executor does not:</p>
+
+<pre><code class="language-python">import asyncio
+import contextvars
+
+request_id = contextvars.ContextVar("request_id", default="unset")
+
+
+def handler():
+    return request_id.get()
+
+
+async def main():
+    request_id.set("req-42")
+    loop = asyncio.get_running_loop()
+    print("run_in_executor sees:", await loop.run_in_executor(None, handler))
+    print("asyncio.to_thread sees:", await asyncio.to_thread(handler))
+
+asyncio.run(main())
+</code></pre>
+
+<pre><code class="language-bash">$ python to_thread_ctx.py
+run_in_executor sees: unset
+asyncio.to_thread sees: req-42
+</code></pre>
+
+<p class="site-block-paragraph">If your code relies on context variables, such as a request id for logging, use to_thread.</p>
 
 <h3>Should I use run_in_executor for file I/O?</h3>
 
-<p class="site-block-paragraph">File I/O is slower than network I/O, so offloading to a thread is reasonable for large reads/writes. For small files or logs, the overhead may dominate. Async file libraries like aiofiles exist but are thin wrappers around thread pools internally.</p>
+<p class="site-block-paragraph">It is reasonable: reading or writing a file blocks the calling thread just like a network call. Async file libraries such as aiofiles delegate the operations to a separate thread pool, so they are the same approach behind an async API.</p>
 
 <h3>Can I set a timeout on executor work?</h3>
 
-<p class="site-block-paragraph">Wrap the task in <code>asyncio.wait_for</code>: <code>await asyncio.wait_for(loop.run_in_executor(...), timeout=5.0)</code>. If the timeout fires, the task is cancelled, but the thread keeps running in the background. This is a known limitation.</p>
+<p class="site-block-paragraph">Wrap the task in <code>asyncio.wait_for</code>: <code>await asyncio.wait_for(loop.run_in_executor(...), timeout=5.0)</code>. If the timeout fires, the await gives up, but the thread keeps running: a call that is already running in an executor cannot be cancelled.</p>
+
+<pre><code class="language-python">import asyncio
+import threading
+import time
+
+START = time.perf_counter()
+
+
+def slow():
+    time.sleep(2)
+    print(f"thread finished at {time.perf_counter() - START:.1f}s")
+    return "late result"
+
+
+async def main():
+    loop = asyncio.get_running_loop()
+    try:
+        await asyncio.wait_for(loop.run_in_executor(None, slow), timeout=0.5)
+    except TimeoutError:
+        print(f"wait_for gave up at {time.perf_counter() - START:.1f}s, threads alive: {threading.active_count()}")
+    await asyncio.sleep(2)
+
+asyncio.run(main())
+</code></pre>
+
+<pre><code class="language-bash">$ python timeout_thread.py
+wait_for gave up at 0.5s, threads alive: 2
+thread finished at 2.0s
+</code></pre>
+
+<p class="site-block-paragraph">For another Python mechanism measured the same way, see how <a href="/nonJava/python-descriptor-property-lazy-evaluation.html">descriptors cache a computed attribute</a>. More Python, Go, Java and C++ internals are in our <a href="/category/languages/">programming languages articles</a>.</p>
+
+<h2>Sources</h2>
+<p class="site-block-paragraph">The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, Python 3.12.3, PostgreSQL 16.16); the commands are shown with each result. The behavior they show is documented here:</p>
+<ul><li><a href="https://docs.python.org/3/library/concurrent.futures.html">Python docs: concurrent.futures</a>: the default max_workers, why a running call cannot be cancelled, and what a process pool needs (picklable objects)</li><li><a href="https://docs.python.org/3/library/asyncio-task.html">Python docs: asyncio coroutines and tasks</a>: create_task wraps a coroutine; to_thread propagates contextvars (3.9+)</li><li><a href="https://docs.python.org/3/library/asyncio-eventloop.html">Python docs: asyncio event loop</a>: get_running_loop</li><li><a href="https://docs.python.org/3/library/threading.html">Python docs: threading</a>: the GIL: one thread runs Python code at a time in CPython</li><li><a href="https://github.com/Tinche/aiofiles">aiofiles</a>: file operations delegated to a separate thread pool</li></ul>
 
 </article>
 </div>

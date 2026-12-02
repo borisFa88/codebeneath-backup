@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Why Your SQL Query Is Slow: Reading EXPLAIN | Code Beneath" />
 <meta name="twitter:description" content="Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Why Your SQL Query Is Slow: Reading EXPLAIN", "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "description": "Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it.", "url": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html", "inLanguage": "en-US", "dateModified": "2026-10-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Why Your SQL Query Is Slow: Reading EXPLAIN", "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "description": "Learn how to read SQL EXPLAIN plan output to find bottlenecks, with a real slow query, step-by-step EXPLAIN ANALYZE annotation, and the exact index that fixes it.", "url": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Why Your SQL Query Is Slow: Reading EXPLAIN", "item": "https://codebeneath.com/recommendedTools/sql-query-performance-explain.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,10 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/tools/">Development Tools</a></nav>
 <h1 class="site-block-post-title">Why Your SQL Query Is Slow: Reading EXPLAIN</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-10-02">October 2, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> read the plan from the most indented line outward and find the node where actual time jumps; where loops is above 1, its time and rows are per loop. On our test data (PostgreSQL 16.16, 2,000,000 order items), the slow step was a Parallel Seq Scan over every row of order_items, because its foreign key column order_id had no index: PostgreSQL does not create one for a foreign key. With the index, that scan became 5,939 index lookups of 0.013 ms or less, and the query went from 627 ms to 122 ms on one runner and from 351 ms to 83 ms on another.</p>
 <p class="site-block-paragraph">
-You run a query and it takes 12 seconds. You know it should take 200 milliseconds. The problem is somewhere in the database, not your application code. But where? This is where knowing how to read SQL EXPLAIN plan output becomes the difference between a quick fix and hours of guessing. An EXPLAIN plan shows you exactly what the database engine is doing: which tables it reads, in what order, whether it uses an index, how many rows it examines, and where the time actually goes. This is not optional knowledge for backend engineers. It is the foundation of real database performance work.
+You run a query and it takes far longer than it should. The problem is somewhere in the database, not your application code. But where? This is where knowing how to read SQL EXPLAIN plan output becomes the difference between a quick fix and hours of guessing. An EXPLAIN plan shows you exactly what the database engine is doing: which tables it reads, in what order, whether it uses an index, how many rows it examines, and where the time actually goes. This is not optional knowledge for backend engineers. It is the foundation of real database performance work.
 </p>
 
 <p class="site-block-paragraph">
@@ -84,7 +85,7 @@ Each line in an EXPLAIN ANALYZE output tells you:
 <h2>A Real Slow Query: Orders Report</h2>
 
 <p class="site-block-paragraph">
-Consider a typical SaaS database with orders, customers, and line items. A report needs to find all orders placed after January 2024 by customers in California with a total value over 1000 dollars. Here is the schema:
+Consider a typical SaaS database with orders, customers, and line items. A report needs to find all orders placed since January 1, 2024 by customers in California with a total value over 1000 dollars. Here is the schema:
 </p>
 
 <pre><code class="language-sql">
@@ -136,78 +137,120 @@ ORDER BY total DESC;
 </code></pre>
 
 <p class="site-block-paragraph">
-Assume the database has 500,000 orders, 50,000 customers, and 2,000,000 line items. The query takes 8.4 seconds. Here is the actual EXPLAIN ANALYZE output:
+We built exactly that: the schema above as published, filled by the SQL below with 50,000 customers (1,000 of them in CA), 500,000 orders from 2022 to 2026 (296,651 of them since January 1, 2024) and 2,000,000 line items, four per order, then ANALYZE:
 </p>
 
-<pre><code class="language-sql">
-Limit  (cost=145223.50..145223.63 rows=50 width=52) (actual time=8421.340..8421.365 rows=50 loops=1)
-  -&gt;  Sort  (cost=145223.50..145223.63 rows=50 width=52) (actual time=8421.320..8421.340 rows=50 loops=1)
-        Sort Key: (sum(oi.price * oi.quantity)) DESC
-        Sort Space Used: 4 kB
-        -&gt;  GroupAggregate  (cost=145198.72..145221.92 rows=50 width=52) (actual time=8420.120..8421.310 rows=50 loops=1)
-              Group By Key: o.id, c.name
-              Filter: (sum(oi.price * oi.quantity) &gt; 1000)
-              Plans:
-                -&gt;  Sort  (cost=145198.72..145205.92 rows=2876 width=52) (actual time=8420.100..8420.300 rows=28950 loops=1)
-                      Sort Key: o.id, c.name
-                      Sort Space Used: 2450 kB
-                      -&gt;  Hash Join  (cost=1252.50..145120.50 rows=28950 width=52) (actual time=12.250..8380.240 rows=28950 loops=1)
-                            Hash Cond: (oi.order_id = o.id)
-                            -&gt;  Seq Scan on order_items oi  (cost=0.00..98560.00 rows=2000000 width=16) (actual time=0.050..245.150 rows=2000000 loops=1)
-                            -&gt;  Hash  (cost=1200.50..1200.50 rows=4160 width=36) (actual time=12.100..12.100 rows=4160 loops=1)
-                                  -&gt;  Hash Join  (cost=352.50..1200.50 rows=4160 width=36) (actual time=0.100..11.890 rows=4160 loops=1)
-                                        Hash Cond: (o.customer_id = c.id)
-                                        -&gt;  Index Scan using idx_orders_date on orders o  (cost=0.42..875.00 rows=4160 width=8) (actual time=0.050..5.240 rows=4160 loops=1)
-                                              Index Cond: (order_date &gt;= '2024-01-01')
-                                        -&gt;  Hash  (cost=250.00..250.00 rows=1000 width=28) (actual time=0.030..0.030 rows=1000 loops=1)
-                                              -&gt;  Seq Scan on customers c  (cost=0.00..250.00 rows=1000 width=28) (actual time=0.010..0.240 rows=1000 loops=1)
-                                                    Filter: (state = 'CA')
-                                                    Rows Removed by Filter: 49000
+<pre><code class="language-sql">-- 50,000 customers (1,000 of them in CA), 500,000 orders from 2022 to 2026, 2,000,000 order items (4 per order).
+INSERT INTO customers (id, name, state, created_at)
+SELECT i, 'customer ' || i,
+       CASE WHEN i % 50 = 0 THEN 'CA' ELSE (ARRAY['NY', 'TX', 'FL', 'WA', 'IL'])[1 + i % 5] END,
+       timestamp '2020-01-01' + (i % 1500) * interval '1 day'
+FROM generate_series(1, 50000) AS i;
+
+INSERT INTO orders (id, customer_id, order_date, created_at)
+SELECT i, 1 + (i::bigint * 7919) % 50000,
+       timestamp '2022-01-01' + ((i * 37) % 1795) * interval '1 day',
+       timestamp '2022-01-01' + ((i * 37) % 1795) * interval '1 day'
+FROM generate_series(1, 500000) AS i;
+
+INSERT INTO order_items (id, order_id, price, quantity)
+SELECT i, 1 + (i % 500000), 5 + (i * 13) % 500, 1 + i % 5
+FROM generate_series(1, 2000000) AS i;
+
+ANALYZE customers;
+ANALYZE orders;
+ANALYZE order_items;
+</code></pre>
+
+<p class="site-block-paragraph">
+We ran it on PostgreSQL 16.16 on a GitHub Actions Linux runner (Ubuntu 24.04, 2 vCPUs, AMD EPYC 7763), put EXPLAIN ANALYZE in front of the query and ran it three times: 619.146, 624.300 and 626.501 ms. The query returns 2,970 rows. Here is the third run's plan:
+</p>
+
+<pre><code class="language-sql"> Sort  (cost=42333.78..42353.53 rows=7899 width=54) (actual time=622.378..625.163 rows=2970 loops=1)
+   Sort Key: (sum((oi.price * (oi.quantity)::numeric))) DESC
+   Sort Method: quicksort  Memory: 259kB
+   -&gt;  Finalize HashAggregate  (cost=41466.97..41822.42 rows=7899 width=54) (actual time=618.456..623.563 rows=2970 loops=1)
+         Group Key: o.id, c.name
+         Filter: (sum((oi.price * (oi.quantity)::numeric)) &gt; '1000'::numeric)
+         Batches: 1  Memory Usage: 3601kB
+         Rows Removed by Filter: 2969
+         -&gt;  Gather  (cost=39171.26..41269.49 rows=19748 width=54) (actual time=600.163..607.093 rows=14272 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               -&gt;  Partial HashAggregate  (cost=38171.26..38294.69 rows=9874 width=54) (actual time=595.912..598.256 rows=4757 loops=3)
+                     Group Key: o.id, c.name
+                     Batches: 1  Memory Usage: 2449kB
+                     Worker 0:  Batches: 1  Memory Usage: 2449kB
+                     Worker 1:  Batches: 1  Memory Usage: 2193kB
+                     -&gt;  Parallel Hash Join  (cost=7691.32..38047.84 rows=9874 width=31) (actual time=61.891..581.858 rows=7919 loops=3)
+                           Hash Cond: (oi.order_id = o.id)
+                           -&gt;  Parallel Seq Scan on order_items oi  (cost=0.00..27206.00 rows=829167 width=17) (actual time=0.571..415.182 rows=666667 loops=3)
+                                 Filter: ((price * (quantity)::numeric) IS NOT NULL)
+                           -&gt;  Parallel Hash  (cost=7660.31..7660.31 rows=2481 width=22) (actual time=60.896..60.898 rows=1980 loops=3)
+                                 Buckets: 8192  Batches: 1  Memory Usage: 448kB
+                                 -&gt;  Hash Join  (cost=1053.50..7660.31 rows=2481 width=22) (actual time=12.147..60.345 rows=1980 loops=3)
+                                       Hash Cond: (o.customer_id = c.id)
+                                       -&gt;  Parallel Seq Scan on orders o  (cost=0.00..6281.17 rows=124045 width=16) (actual time=0.010..32.248 rows=98884 loops=3)
+                                             Filter: (order_date &gt;= '2024-01-01 00:00:00'::timestamp without time zone)
+                                             Rows Removed by Filter: 67783
+                                       -&gt;  Hash  (cost=1041.00..1041.00 rows=1000 width=22) (actual time=11.436..11.437 rows=1000 loops=3)
+                                             Buckets: 1024  Batches: 1  Memory Usage: 63kB
+                                             -&gt;  Seq Scan on customers c  (cost=0.00..1041.00 rows=1000 width=22) (actual time=0.019..11.184 rows=1000 loops=3)
+                                                   Filter: ((state)::text = 'CA'::text)
+                                                   Rows Removed by Filter: 49000
+ Planning Time: 0.867 ms
+ Execution Time: 626.501 ms
 </code></pre>
 
 <h2>Reading the EXPLAIN Output Step by Step</h2>
 
 <p class="site-block-paragraph">
-Start at the innermost operation and work outward. The database engine executes from the bottom up.
+Start at the most indented lines and work outward: each node feeds its rows to the one above it. Two things first. This plan is parallel: Gather with "Workers Launched: 2" means the leader process and two workers each ran everything below it, which is why those lines say loops=3 (PostgreSQL's parallel query docs: the leader runs that part of the plan too). And where loops is above 1, actual time and rows are averages per loop; the EXPLAIN docs say to multiply by loops for the total. (The plan first published here was not from a real run. It had a Limit node the query does not have, labels PostgreSQL 16 did not print in our runs, such as "Group By Key" and "Sort Space Used" where it printed Group Key and Sort Method, and 8.4 seconds where our runs took 0.35 to 0.63.)
 </p>
 
 <p class="site-block-paragraph">
-<strong>Innermost: Seq Scan on customers (state = 'CA')</strong>
-The filter "state = 'CA'" removes 49,000 rows out of 50,000. It takes 0.24 milliseconds and returns 1,000 rows. This is fine. A full table scan of 50,000 rows is acceptable here.
+<strong>Seq Scan on customers</strong>
+The filter state = 'CA' kept 1,000 rows and removed 49,000, in about 11 ms per loop. A full scan of 50,000 rows is fine here.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Hash on customers</strong>
-The 1,000 CA customers are loaded into a hash table in memory (12.1 ms). This is necessary for the join and is fast.
-</p>
-
-<p class="site-block-paragraph">
-<strong>Index Scan on orders (order_date >= '2024-01-01')</strong>
-The planner uses idx_orders_date to find 4,160 orders after January 2024. The index is being used efficiently (5.24 ms). Notice: actual rows (4,160) match the plan estimate almost exactly. The planner got this right.
+<strong>Parallel Seq Scan on orders</strong>
+The schema has idx_orders_date, but the planner did not use it: 296,651 of the 500,000 orders are from 2024 or later. Each of the three processes read its share of the table, kept 98,884 rows and removed 67,783, in about 32 ms.
 </p>
 
 <p class="site-block-paragraph">
 <strong>Hash Join: orders + customers</strong>
-The 4,160 orders are joined to the 1,000 CA customers using a hash join. This takes 11.89 ms and produces 4,160 rows (all the matching orders).
+The 1,000 CA customers go into a hash table, and each process joins its orders against it: 1,980 rows per loop, about 5,940 in all, by 60 ms.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Seq Scan on order_items: THE PROBLEM</strong>
-Look at this line: "Seq Scan on order_items oi (cost=0.00..98560.00 rows=2000000 width=16) (actual time=0.050..245.150 rows=2000000 loops=1)". The database reads all 2,000,000 line items. It scans every single row in the table. This operation takes 245 milliseconds. But we only need line items for the 4,160 orders we found. We are reading 480 times more rows than necessary.
+<strong>Parallel Seq Scan on order_items: THE PROBLEM</strong>
+666,667 rows per process, about 2,000,000 in all: every line item in the table, to find the items of about 5,940 orders. Its last row came at 415 ms, two thirds of the 626.5 ms the whole query took.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Hash Join: order_items + orders</strong>
-The join itself (8,380 ms) is dominated by the Seq Scan on order_items. The hash table for the 4,160 orders is built, then matched against all 2,000,000 line items. Output: 28,950 rows (about 7 line items per matching order). The join itself is fast; the bottleneck is reading all 2,000,000 rows first.
+<strong>Parallel Hash Join: order_items + orders</strong>
+The joined orders go into a hash table the three processes share (Parallel Hash), and the scanned items are matched against it: 7,919 rows per process, about 23,760 in all, four items per order. The join finished at 582 ms, of which the scan below it took up to 415.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Sort and GroupAggregate</strong>
-After the join, 28,950 rows must be sorted by (o.id, c.name) so the GROUP BY can aggregate them. This sort takes 8,420 ms and uses 2,450 kB of memory. This is not the root cause, but a consequence of the massive join output.
+<strong>Partial HashAggregate, Gather, Finalize HashAggregate, Sort</strong>
+Each process sums its rows per order. Gather collects the partial groups (14,272 rows), Finalize HashAggregate merges them into 5,939 orders and drops the 2,969 at 1,000 dollars or less (Rows Removed by Filter), and the Sort of the 2,970 rows left took under 2 ms (quicksort, 259kB).
 </p>
 
 <p class="site-block-paragraph">
-The real problem: the Seq Scan on order_items reads 2,000,000 rows when it should read only the ~30,000 line items we need. We need an index on order_items(order_id) so the database can jump directly to the relevant rows.
+The real problem: order_items has no index on order_id. The schema declares a foreign key there, but PostgreSQL does not create an index for one (its docs: a foreign key "does not automatically create an index on the referencing columns"). After loading, order_items had only its primary key index:
+</p>
+
+<pre><code class="language-bash">$ psql -d shop -c "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'order_items';"
+    indexname     |                                  indexdef                                   
+------------------+-----------------------------------------------------------------------------
+ order_items_pkey | CREATE UNIQUE INDEX order_items_pkey ON public.order_items USING btree (id)
+(1 row)
+</code></pre>
+
+<p class="site-block-paragraph">
+We need an index on order_items(order_id) so the database can jump directly to the relevant rows.
 </p>
 
 <h2>The Fix: Create the Missing Index</h2>
@@ -217,31 +260,41 @@ CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 </code></pre>
 
 <p class="site-block-paragraph">
-Now run the query again with EXPLAIN ANALYZE:
+Then ANALYZE order_items, and the query again with EXPLAIN ANALYZE, three times: 150.956, 123.761 and 121.518 ms. The third run's plan:
 </p>
 
-<pre><code class="language-sql">
-Limit  (cost=5234.50..5234.63 rows=50 width=52) (actual time=185.240..185.265 rows=50 loops=1)
-  -&gt;  Sort  (cost=5234.50..5234.63 rows=50 width=52) (actual time=185.220..185.240 rows=50 loops=1)
-        Sort Key: (sum(oi.price * oi.quantity)) DESC
-        Sort Space Used: 4 kB
-        -&gt;  GroupAggregate  (cost=5209.72..5231.92 rows=50 width=52) (actual time=184.120..185.210 rows=50 loops=1)
-              Group By Key: o.id, c.name
-              Filter: (sum(oi.price * oi.quantity) &gt; 1000)
-              Plans:
-                -&gt;  Sort  (cost=5209.72..5216.92 rows=2876 width=52) (actual time=184.100..184.300 rows=28950 loops=1)
-                      Sort Key: o.id, c.name
-                      Sort Space Used: 2450 kB
-                      -&gt;  Nested Loop  (cost=352.50..5130.50 rows=28950 width=52) (actual time=0.100..80.240 rows=28950 loops=1)
-                            -&gt;  Hash Join  (cost=352.50..1200.50 rows=4160 width=36) (actual time=0.100..11.890 rows=4160 loops=1)
-                                  Hash Cond: (o.customer_id = c.id)
-                                  -&gt;  Index Scan using idx_orders_date on orders o  (cost=0.42..875.00 rows=4160 width=8) (actual time=0.050..5.240 rows=4160 loops=1)
-                                        Index Cond: (order_date &gt;= '2024-01-01')'
-                                  -&gt;  Hash  (cost=250.00..250.00 rows=1000 width=28) (actual time=0.030..0.030 rows=1000 loops=1)
-                                        -&gt;  Seq Scan on customers c  (cost=0.00..250.00 rows=1000 width=28) (actual time=0.010..0.240 rows=1000 loops=1)
-                                              Filter: (state = 'CA')
-                                              Rows Removed by Filter: 49000
-                            -&gt;  Index Scan using idx_order_items_order_id on order_items oi  (cost=0.29..0.95 rows=7 width=16) (actual time=0.010..0.015 rows=7 loops=4160)
+<pre><code class="language-sql"> Sort  (cost=13919.90..13939.65 rows=7899 width=54) (actual time=115.192..120.378 rows=2970 loops=1)
+   Sort Key: (sum((oi.price * (oi.quantity)::numeric))) DESC
+   Sort Method: quicksort  Memory: 259kB
+   -&gt;  Finalize HashAggregate  (cost=13053.09..13408.54 rows=7899 width=54) (actual time=111.456..118.810 rows=2970 loops=1)
+         Group Key: o.id, c.name
+         Filter: (sum((oi.price * (oi.quantity)::numeric)) &gt; '1000'::numeric)
+         Batches: 1  Memory Usage: 3089kB
+         Rows Removed by Filter: 2969
+         -&gt;  Gather  (cost=10757.38..12855.61 rows=19748 width=54) (actual time=103.867..110.368 rows=5939 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               -&gt;  Partial HashAggregate  (cost=9757.38..9880.81 rows=9874 width=54) (actual time=98.866..99.801 rows=1980 loops=3)
+                     Group Key: o.id, c.name
+                     Batches: 1  Memory Usage: 1169kB
+                     Worker 0:  Batches: 1  Memory Usage: 913kB
+                     Worker 1:  Batches: 1  Memory Usage: 1681kB
+                     -&gt;  Nested Loop  (cost=1053.93..9633.96 rows=9874 width=31) (actual time=12.425..89.083 rows=7919 loops=3)
+                           -&gt;  Hash Join  (cost=1053.50..7660.31 rows=2481 width=22) (actual time=12.383..62.199 rows=1980 loops=3)
+                                 Hash Cond: (o.customer_id = c.id)
+                                 -&gt;  Parallel Seq Scan on orders o  (cost=0.00..6281.17 rows=124045 width=16) (actual time=0.009..32.840 rows=98884 loops=3)
+                                       Filter: (order_date &gt;= '2024-01-01 00:00:00'::timestamp without time zone)
+                                       Rows Removed by Filter: 67783
+                                 -&gt;  Hash  (cost=1041.00..1041.00 rows=1000 width=22) (actual time=12.337..12.338 rows=1000 loops=3)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 63kB
+                                       -&gt;  Seq Scan on customers c  (cost=0.00..1041.00 rows=1000 width=22) (actual time=0.018..12.074 rows=1000 loops=3)
+                                             Filter: ((state)::text = 'CA'::text)
+                                             Rows Removed by Filter: 49000
+                           -&gt;  Index Scan using idx_order_items_order_id on order_items oi  (cost=0.43..0.76 rows=4 width=17) (actual time=0.006..0.013 rows=4 loops=5939)
+                                 Index Cond: (order_id = o.id)
+                                 Filter: ((price * (quantity)::numeric) IS NOT NULL)
+ Planning Time: 0.981 ms
+ Execution Time: 121.518 ms
 </code></pre>
 
 <p class="site-block-paragraph">
@@ -252,45 +305,50 @@ Look at the difference in the order_items step:
 <thead>
 <tr>
 <th>Metric</th>
-<th>Before Index</th>
-<th>After Index</th>
+<th>Before index</th>
+<th>After index</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Operation</td>
-<td>Seq Scan (all 2M rows)</td>
-<td>Index Scan (specific rows)</td>
+<td>order_items step</td>
+<td>Parallel Seq Scan</td>
+<td>Index Scan</td>
 </tr>
 <tr>
-<td>Rows Read</td>
-<td>2,000,000</td>
-<td>~28,950 (via nested loop)</td>
-</tr>
-<tr>
-<td>Per-Loop Time</td>
-<td>245 ms total</td>
-<td>0.015 ms per iteration</td>
+<td>Rows read</td>
+<td>about 2,000,000 (666,667 per process)</td>
+<td>4 per order</td>
 </tr>
 <tr>
 <td>Loops</td>
-<td>1</td>
-<td>4,160 (one per order)</td>
+<td>3 (leader and 2 workers)</td>
+<td>5,939 (one per order)</td>
 </tr>
 <tr>
-<td>Total Query Time</td>
-<td>8,421 ms</td>
-<td>185 ms</td>
+<td>Time in that step</td>
+<td>up to 415 ms per process</td>
+<td>0.006 to 0.013 ms per lookup</td>
+</tr>
+<tr>
+<td>Execution Time, EPYC 7763</td>
+<td>619 to 627 ms</td>
+<td>122 to 151 ms</td>
+</tr>
+<tr>
+<td>Execution Time, EPYC 9V45</td>
+<td>348 to 351 ms</td>
+<td>83 to 96 ms</td>
 </tr>
 </tbody>
 </table>
 
 <p class="site-block-paragraph">
-The join strategy changed from Hash Join to Nested Loop. With the index, the database can now say: "For each of these 4,160 orders, look up the order_items directly in the index." Each lookup takes 0.015 ms and finds 7 rows on average. 4,160 orders × 7 rows = 28,950 rows. The sort still takes time (184 ms), but that is unavoidable for ordering.
+The join strategy changed from a Parallel Hash Join to a Nested Loop. With the index, the database can now say: "For each of these 5,939 orders, look up the order_items directly in the index." Each lookup took 0.006 to 0.013 ms and found 4 rows. The biggest cost left is the step before it: reading orders and joining them to customers took 62 ms per process.
 </p>
 
 <p class="site-block-paragraph">
-Total improvement: 8,421 ms to 185 ms. A 45x speedup. The query is now acceptable.
+Total: 626.5 ms to 121.5 ms on this runner (third runs), 5.2 times faster. We ran the whole job again on a second runner, an AMD EPYC 9V45: 350.7 ms to 82.7 ms, 4.2 times faster, with the same plan shapes. The first version of this article said 8,421 ms to 185 ms, a 45x speedup; those numbers were not from a run.
 </p>
 
 <h2>Understanding Key Metrics in EXPLAIN Output</h2>
@@ -300,15 +358,15 @@ Total improvement: 8,421 ms to 185 ms. A 45x speedup. The query is now acceptabl
 </p>
 
 <p class="site-block-paragraph">
-<strong>actual time=X..Y</strong> Only shown in EXPLAIN ANALYZE. X is time to return the first row, Y is time to return all rows. Measured in milliseconds. This is real timing data and is what you care about.
+<strong>actual time=X..Y</strong> Only shown in EXPLAIN ANALYZE. X is time to return the first row, Y is time to return all rows. Measured in milliseconds, and where loops is above 1, averaged per loop. This is real timing data and is what you care about.
 </p>
 
 <p class="site-block-paragraph">
-<strong>rows</strong> The actual number of rows returned by this operation. Compare it to the estimated rows in the plan. If actual is much higher than estimated, the planner is bad at guessing, and you may need to update table statistics with ANALYZE.
+<strong>rows</strong> The actual number of rows returned by this operation (per loop, like actual time). Compare it to the estimated rows in the plan. If actual is much higher than estimated, the planner is bad at guessing, and you may need to update table statistics with ANALYZE.
 </p>
 
 <p class="site-block-paragraph">
-<strong>loops</strong> How many times this operation ran. A Nested Loop that scans order_items with loops=4160 means it ran 4,160 times, once for each order. loops=1 means it ran once.
+<strong>loops</strong> How many times this operation ran. The Index Scan on order_items with loops=5939 ran 5,939 times, once for each order. Under a Gather, loops also counts the processes: loops=3 is the leader and two workers. loops=1 means it ran once.
 </p>
 
 <p class="site-block-paragraph">
@@ -318,11 +376,11 @@ Total improvement: 8,421 ms to 185 ms. A 45x speedup. The query is now acceptabl
 <h2>Common Mistakes When Reading EXPLAIN</h2>
 
 <p class="site-block-paragraph">
-<strong>Mistake 1: Focusing on cost instead of actual time</strong> Many developers see cost=145223 and assume the operation is slow. Cost is a planner heuristic. Real time comes from the actual time field. A high cost might be justified if the result set is small.
+<strong>Mistake 1: Focusing on cost instead of actual time</strong> Many developers see cost=42333 and assume the operation is slow. Cost is a planner heuristic. Real time comes from the actual time field. A high cost might be justified if the result set is small.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 2: Assuming Seq Scan is always bad</strong> A Seq Scan reading 50,000 rows in 240 ms is completely fine and often the right choice. Seq Scans are fast for small tables or when the cost of an index scan (with random I/O) would be higher. The problem in our example was reading 2,000,000 rows, not the Seq Scan itself.
+<strong>Mistake 2: Assuming Seq Scan is always bad</strong> In our plan the Seq Scan on customers read all 50,000 rows in about 11 ms, which is fine, and with 59% of the orders matching the date filter, the planner chose a Parallel Seq Scan of orders over idx_orders_date. Seq Scans are fast for small tables or when the cost of an index scan (with random I/O) would be higher. The problem in our example was reading 2,000,000 rows, not the Seq Scan itself.
 </p>
 
 <p class="site-block-paragraph">
@@ -338,7 +396,7 @@ ANALYZE order_items;
 </code></pre>
 
 <p class="site-block-paragraph">
-<strong>Mistake 5: Confusing loops with parallelism</strong> loops=10 does not mean the operation ran in parallel. It means it ran 10 times sequentially, probably in a nested loop. Parallelism is shown differently (Parallel Seq Scan).
+<strong>Mistake 5: Confusing loops with parallelism</strong> loops alone does not tell you. In our plan after the fix, loops=5939 on the Index Scan means 5,939 lookups in all, across the three processes; under a Gather with two workers, loops=3 means the leader and both workers each ran the node once, at the same time. Look for Gather and Parallel in the node names.
 </p>
 
 <h2>When to Add Indexes vs Other Fixes</h2>
@@ -352,21 +410,21 @@ EXPLAIN ANALYZE tells you if an index would help, but not whether you should add
 </p>
 
 <p class="site-block-paragraph">
-<strong>Do not add an index if:</strong> The table is small (under 1,000 rows) or the index would be unused (no matching filter conditions). Indexes add write overhead to INSERT, UPDATE, and DELETE operations.
+<strong>Do not add an index if:</strong> The table is small or the index would be unused (no matching filter conditions). Indexes add write overhead to INSERT, UPDATE, and DELETE operations.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Consider rewriting the query if:</strong> The plan shows a massive join output followed by a sort and group, like in our example. Sometimes a different join order or aggregation strategy is faster. This is where a database consultant can help. If you manage a production database that regularly has slow query problems, consulting on query optimization can save significant engineering time.
+<strong>Consider rewriting the query if:</strong> The plan shows a massive join output followed by a sort and group. Sometimes a different join order or aggregation strategy is faster. This is where a database consultant can help. If you manage a production database that regularly has slow query problems, consulting on query optimization can save significant engineering time.
 </p>
 
 <h2>Tools for Real-World Debugging</h2>
 
 <p class="site-block-paragraph">
-EXPLAIN is built into every SQL database, but parsing output by hand is tedious. Tools like pgAdmin for PostgreSQL, or DBeaver (which works across databases) make this easier by highlighting slow operations and suggesting optimizations. See <a href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">recommended tools</a> for a list of debuggers and analyzers that actually work.
+Parsing EXPLAIN output by hand is tedious. Tools like pgAdmin for PostgreSQL, or DBeaver (which works across databases), can make it easier. See <a href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">recommended tools</a> for a list of debuggers and analyzers that actually work. More in our <a href="/category/tools/">development tools articles</a>, including <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">strace for system call errors</a>, for when the slowness is outside the database.
 </p>
 
 <p class="site-block-paragraph">
-For production systems, log slow queries and their EXPLAIN plans automatically. PostgreSQL has log_min_duration_statement to log queries over a threshold. MySQL has the slow query log. Use these logs to find the real bottlenecks in your system, not guesses from development.
+For production systems, log slow queries and their EXPLAIN plans automatically. PostgreSQL has log_min_duration_statement to log the duration of statements over a threshold, and the auto_explain module to log the plans of slow statements. Use these logs to find the real bottlenecks in your system, not guesses from development.
 </p>
 
 <h2>FAQ</h2>
@@ -381,7 +439,7 @@ For production systems, log slow queries and their EXPLAIN plans automatically. 
 <p>A Nested Loop join runs the inner operation once for each row from the outer operation. It is fast when the inner operation is cheap (like an index lookup) and the outer result set is small. It is slow when combined with Seq Scans because you read the inner table repeatedly.</p>
 
 <h3>Can I force the planner to use a specific index?</h3>
-<p>In PostgreSQL, you can use the enable_* parameters or hint extensions like pg_hint_plan. In MySQL, you can use USE INDEX or FORCE INDEX. Avoid this unless the planner is clearly wrong. It is usually a sign that your statistics are outdated or the schema needs restructuring.</p>
+<p>In PostgreSQL, you can use the enable_* parameters (such as enable_seqscan) or hint extensions like pg_hint_plan. Avoid this unless the planner is clearly wrong. It is usually a sign that your statistics are outdated or the schema needs restructuring.</p>
 
 <h3>How do I know if an index will slow down writes?</h3>
 <p>Every index adds overhead to INSERT, UPDATE, and DELETE. Run a write-heavy workload before and after adding an index and measure throughput. For OLTP systems, the read speedup usually justifies the write cost. For write-heavy systems (logs, event streams), indexes must be selective.</p>
@@ -390,7 +448,11 @@ For production systems, log slow queries and their EXPLAIN plans automatically. 
 <p>No. Index the columns that filter the most rows first, then add multi-column indexes if the planner still uses Seq Scans. Too many indexes slow down writes and waste storage. Read the EXPLAIN plan to see which columns actually need indexes.</p>
 
 <h3>What is the difference between EXPLAIN and EXPLAIN ANALYZE?</h3>
-<p>EXPLAIN shows the plan without running the query (fast, estimates only). EXPLAIN ANALYZE actually runs the query and shows real numbers (slow, but accurate). Always use EXPLAIN ANALYZE for troubleshooting.</p>
+<p>EXPLAIN shows the plan without running the query (fast, estimates only). EXPLAIN ANALYZE actually runs the query and shows real numbers (slow, but accurate). Always use EXPLAIN ANALYZE for troubleshooting. It really executes the statement, so to analyze an INSERT, UPDATE or DELETE without keeping its changes, run it between BEGIN and ROLLBACK.</p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">The plans and timings above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, PostgreSQL 16.16; AMD EPYC 7763 and AMD EPYC 9V45), on the data the load script above creates. How to read them is documented here:</p>
+<ul><li><a href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL docs: Using EXPLAIN</a>: actual time and rows are averages per execution; multiply by loops</li><li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">PostgreSQL docs: Constraints</a>: a foreign key does not create an index on the referencing columns</li><li><a href="https://www.postgresql.org/docs/current/how-parallel-query-works.html">PostgreSQL docs: How Parallel Query Works</a>: Gather, workers, and the leader running the same part of the plan</li><li><a href="https://www.postgresql.org/docs/current/sql-explain.html">PostgreSQL docs: EXPLAIN</a>: ANALYZE executes the statement; BEGIN and ROLLBACK keep the data unchanged</li><li><a href="https://www.postgresql.org/docs/current/auto-explain.html">PostgreSQL docs: auto_explain</a>: logs the plans of slow statements</li><li><a href="https://www.postgresql.org/docs/current/runtime-config-logging.html">PostgreSQL docs: Error Reporting and Logging</a>: log_min_duration_statement</li><li><a href="https://www.postgresql.org/docs/current/runtime-config-query.html">PostgreSQL docs: Query Planning</a>: enable_seqscan, enable_indexscan and the other enable_* settings</li><li><a href="https://github.com/ossc-db/pg_hint_plan">pg_hint_plan on GitHub</a>: planner hints for PostgreSQL</li></ul>
+
 </article>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">1 tools which i like and recommend to use</a></li><li><a href="/my-service.html">My service</a></li></ul><p><a href="/category/tools/">More in Development Tools</a> . <a href="/articles.html">Browse all programming articles</a></p></section>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="UDP Receive Buffer Overflow: Dropping Packets at the OS Level | Code Beneath" />
 <meta name="twitter:description" content="Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "description": "Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops.", "url": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html", "inLanguage": "en-US", "dateModified": "2026-11-16", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "description": "Learn how UDP receive buffer overflow causes silent packet loss. Debug with SO_RCVBUF tuning, strace output, and runnable server code showing drops.", "url": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Receive Buffer Overflow: Dropping Packets at the OS Level", "item": "https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,20 +47,21 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">UDP Receive Buffer Overflow: Dropping Packets at the OS Level</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-16">November 16, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> when a UDP socket's receive buffer is full, Linux drops the next datagram and counts it; neither the sender nor the receiving program gets an error. In our test, a server that asked for a 16 KB buffer (the kernel doubled it to 32768 bytes) and spent 10 ms on each datagram received 35 of 101 sent in a burst. The other 66 showed up in the drops column of /proc/net/udp, as receive buffer errors in netstat -us, and inside the program through the SO_RXQ_OVFL socket option. With the default buffer it lost none.</p>
 <p class="site-block-paragraph">
-UDP packets vanish. Your application never sees them. The sender gets no error. Your monitoring shows traffic arrived on the interface, yet your receive loop pulls nothing from the socket. The culprit is often a UDP receive buffer overflow, where the OS kernel drops incoming datagrams because your application cannot consume them fast enough. Understanding how the kernel manages the UDP receive buffer, how to detect when it overflows, and how to tune SO_RCVBUF will save you hours of debugging and silent data loss. This article shows exactly what happens, with runnable code that demonstrates the problem and strace output that proves packets are being dropped at the OS level.
+UDP packets vanish. Your application never sees them. The sender gets no error. Your monitoring shows traffic arrived on the interface, yet your receive loop pulls nothing from the socket. The culprit is often a UDP receive buffer overflow, where the OS kernel drops incoming datagrams because your application cannot consume them fast enough. Understanding how the kernel manages the UDP receive buffer, how to detect when it overflows, and how to tune SO_RCVBUF will save you hours of debugging and silent data loss. This article shows exactly what happens, with runnable code that demonstrates the problem and the kernel counters that prove packets are being dropped at the OS level. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
 </p>
 
 <h2>How UDP Receive Buffering Works</h2>
 
 <p class="site-block-paragraph">
-When a UDP packet arrives at a network interface, the kernel does not deliver it directly to your application. Instead, the packet lands in a socket receive buffer, a fixed-size ring buffer managed by the kernel. Your application calls recvfrom() (or recv()) to extract datagrams from this buffer. If the buffer fills faster than your code drains it, the kernel drops new arrivals silently. This is fundamentally different from TCP, where the sender is notified via congestion control; UDP is fire-and-forget, so the sender has no way to know a packet was discarded.
+When a UDP packet arrives at a network interface, the kernel does not deliver it directly to your application. Instead, the packet lands in the socket's receive buffer, a queue the kernel keeps for that socket. Your application calls recvfrom() (or recv()) to extract datagrams from this buffer. If the buffer fills faster than your code drains it, the kernel drops new arrivals silently. This is fundamentally different from TCP, whose receive window makes the sender wait (see <a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go</a>); UDP is fire-and-forget, so the sender has no way to know a packet was discarded.
 </p>
 
 <p class="site-block-paragraph">
-The size of this kernel buffer is controlled by the SO_RCVBUF socket option. On Linux, the default is typically 131,072 bytes (128 KB), but it can be much smaller on constrained systems or overridden per-socket. The actual allocated size is doubled by the kernel (for bookkeeping), so setting SO_RCVBUF to 1 MB means the kernel allocates 2 MB. If you receive many small packets or process them slowly, the buffer exhausts quickly.
+The size of this buffer is the socket's SO_RCVBUF option. A socket that never sets it gets net.core.rmem_default: 212992 bytes on one of our test machines, 1048576 on another. The kernel doubles the value you set, "to allow space for bookkeeping overhead", and getsockopt returns the doubled value (socket(7)): our server asked for 16384 and read back 32768. The limit counts kernel memory, not payload: an 8-byte datagram took about 960 bytes of it in our test. If you receive many small packets or process them slowly, the buffer exhausts quickly.
 </p>
 
 <p class="site-block-paragraph">
@@ -78,123 +79,166 @@ netstat -us
 </code></pre>
 
 <p class="site-block-paragraph">
-Look for lines like:
+After the published test below (100 datagrams sent, 34 read by the server), on a fresh GitHub Actions runner:
 </p>
 
-<pre><code class="language-bash">
-Udp:
-    Forwarding: 0
-    16000 packets received
-    0 packets to unknown port received
-    15800 packet receive errors
+<pre><code class="language-bash">Udp:
+    272 packets received
+    2 packets to unknown port received
+    66 packet receive errors
+    342 packets sent
+    66 receive buffer errors
+    0 send buffer errors
 </code></pre>
 
 <p class="site-block-paragraph">
-The "packet receive errors" counter includes all drops: buffer exhaustion, checksum failures, and other kernel-level rejections. If this number grows while your application is receiving traffic, packets are being dropped. You can also use ss with per-socket granularity:
+"packet receive errors" (InErrors in /proc/net/snmp) counts every datagram UDP failed to deliver, checksum failures included; "receive buffer errors" (RcvbufErrors) counts only those dropped because a socket's receive buffer was full. Here both are 66, the datagrams the server never read. Both are system-wide. For one socket, ss -m shows its buffer in use (r), its limit (rb) and its drop count (d), as ss(8) describes. Here the server reads one datagram a second, with about 20 tiny datagrams waiting:
 </p>
 
-<pre><code class="language-bash">
-ss -uan
+<pre><code class="language-bash">$ ss -uamn 'sport = :9999'
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+UNCONN 18240  0          127.0.0.1:9999      0.0.0.0:*
+	 skmem:(r19200,rb32768,t0,tb212992,f1280,w0,o0,bl0,d0)
 </code></pre>
 
 <p class="site-block-paragraph">
-This shows all UDP sockets, their receive buffer size, and (on newer kernels with RxQ/TxQ) the current queue depth. If you see RxQ climbing toward the buffer size, you have a bottleneck.
+19200 bytes for about 20 datagrams of 8 or 9 bytes: roughly 960 bytes each, against a limit of 32768. If r climbs toward rb, you have a bottleneck.
 </p>
 
 <h2>A Runnable Example: UDP Server with Intentional Buffer Starvation</h2>
 
 <p class="site-block-paragraph">
-Here is a complete, working UDP server in Go that deliberately leaves the receive buffer small and processes packets slowly, causing drops:
+Here is a UDP server in Go that asks for a small receive buffer and spends 10 ms on each datagram, so a burst overflows it. It counts the gaps in the sequence numbers itself, and asks the kernel for its own drop count with SO_RXQ_OVFL, which attaches the socket's drop count to each datagram it delivers (socket(7)):
 </p>
 
-<pre><code class="language-go">
+<pre><code class="language-go">// A UDP server that keeps its receive buffer small and reads slowly, so the kernel drops datagrams. It counts the
+// gaps in the sequence numbers itself, and asks the kernel for its own drop count (SO_RXQ_OVFL).
 package main
 
 import (
+	"encoding/binary"
+	"flag"
 	"fmt"
 	"net"
 	"os"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
 
 func main() {
-	addr := net.UDPAddr{
-		Port: 9999,
-		IP:   net.ParseIP("127.0.0.1"),
-	}
-	conn, err := net.ListenUDP("udp", &amp;addr)
+	rcvbuf := flag.Int("rcvbuf", 16*1024, "SO_RCVBUF to request (0 leaves the default)")
+	delay := flag.Duration("delay", 10*time.Millisecond, "time spent on each datagram")
+	flag.Parse()
+
+	conn, err := net.ListenUDP("udp", &amp;net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9999})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listen error: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	defer conn.Close()
-
-	// Get the underlying socket file descriptor
-	file, err := conn.File()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "file error: %v\n", err)
-		os.Exit(1)
-	}
-	defer file.Close()
-	fd := int(file.Fd())
-
-	// Set SO_RCVBUF to 16 KB, forcing buffer exhaustion with many small packets
-	smallBuffer := 16 * 1024
-	err = syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, smallBuffer)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "setsockopt error: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Verify the setting
-	actualBuffer, err := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF)
-	if err == nil {
-		fmt.Printf("SO_RCVBUF set to: %d bytes\n", actualBuffer)
-	}
-
-	fmt.Println("UDP server listening on 127.0.0.1:9999")
-	fmt.Println("Processing packets with 10ms delay to cause buffer overflow...")
-
-	buffer := make([]byte, 2048)
-	for {
-		n, remoteAddr, err := conn.ReadFromUDP(buffer)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "read error: %v\n", err)
-			continue
+	if *rcvbuf &gt; 0 {
+		if err := conn.SetReadBuffer(*rcvbuf); err != nil { // setsockopt(SO_RCVBUF)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
-		fmt.Printf("Received %d bytes from %s: %s\n", n, remoteAddr, buffer[:n])
-
-		// Simulate slow processing: hold the receive loop for 10ms
-		time.Sleep(10 * time.Millisecond)
 	}
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	var actual int
+	raw.Control(func(fd uintptr) {
+		actual, _ = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		// attach the socket's drop counter to every datagram it queues
+		syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RXQ_OVFL, 1)
+	})
+	fmt.Printf("requested SO_RCVBUF %d, getsockopt returns %d\n", *rcvbuf, actual)
+
+	buf := make([]byte, 2048)
+	oob := make([]byte, 64)
+	received, highest, kernelDrops := 0, -1, uint32(0)
+	for {
+		conn.SetReadDeadline(time.Now().Add(2 * time.Second)) // stop after 2 s without traffic
+		n, oobn, _, _, err := conn.ReadMsgUDP(buf, oob)
+		if err != nil {
+			break
+		}
+		received++
+		if f := strings.Fields(string(buf[:n])); len(f) &gt;= 2 { // "Packet &lt;n&gt; [padding]"
+			if seq, err := strconv.Atoi(f[1]); err == nil &amp;&amp; seq &gt; highest {
+				highest = seq
+			}
+		}
+		msgs, _ := syscall.ParseSocketControlMessage(oob[:oobn])
+		for _, m := range msgs {
+			if m.Header.Level == syscall.SOL_SOCKET &amp;&amp; m.Header.Type == syscall.SO_RXQ_OVFL &amp;&amp; len(m.Data) &gt;= 4 {
+				kernelDrops = binary.LittleEndian.Uint32(m.Data) // native byte order (x86-64, arm64)
+			}
+		}
+		time.Sleep(*delay) // slow processing
+	}
+	fmt.Printf("received %d of %d datagrams; missing by sequence number: %d; kernel drop count: %d\n",
+		received, highest+1, highest+1-received, kernelDrops)
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-To generate load and trigger drops, run this Python client in another terminal:
+The client sends numbered datagrams as fast as it can, waits 1.5 s while the server drains its queue, and sends one more, which carries the final drop count to the server:
 </p>
 
-<pre><code class="language-python">
+<pre><code class="language-python"># Sends numbered datagrams as fast as it can, then one more after a pause: the server drains its buffer meanwhile,
+# and the last datagram carries the kernel's drop count to it.
+# Usage: python3 client.py [count] [datagram size in bytes, 0 = just "Packet N"]
 import socket
+import sys
 import time
 
+count = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 100
+size = int(sys.argv[2]) if len(sys.argv) &gt; 2 else 0
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-server_addr = ("127.0.0.1", 9999)
 
-for i in range(100):
-    message = f"Packet {i}".encode()
-    sock.sendto(message, server_addr)
-    # No delay; send as fast as possible
-    if i % 10 == 0:
-        print(f"Sent {i} packets")
 
+def datagram(i):
+    msg = f"Packet {i} ".encode()
+    return msg + b"x" * max(0, size - len(msg))
+
+
+for i in range(count):
+    sock.sendto(datagram(i), ("127.0.0.1", 9999))
+time.sleep(1.5)
+sock.sendto(datagram(count), ("127.0.0.1", 9999))
 sock.close()
-print("All packets sent")
+print(f"sent {count + 1} datagrams")
 </code></pre>
 
 <p class="site-block-paragraph">
-Run the server, then run the client. The server will not print all 100 packets; many are dropped silently by the kernel because the 16 KB buffer fills while the application sleeps.
+We ran it on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, 2 vCPUs, Go 1.27.4): nine times with a 16 KB request on three runners, one with an Intel Xeon 6975P-C and two with an AMD EPYC 9V74, and every run lost exactly 66. One run of each kind:
+</p>
+
+<pre><code class="language-bash">$ go build -o udp_server udp_server.go
+$ ./udp_server -rcvbuf 16384 &gt; s.out &amp;
+$ python3 client.py 100 &gt; /dev/null; wait; cat s.out
+requested SO_RCVBUF 16384, getsockopt returns 32768
+received 35 of 101 datagrams; missing by sequence number: 66; kernel drop count: 66
+$ ./udp_server -rcvbuf 16384 &gt; s.out &amp;
+$ python3 client.py 100 1400 &gt; /dev/null; wait; cat s.out
+requested SO_RCVBUF 16384, getsockopt returns 32768
+received 15 of 101 datagrams; missing by sequence number: 86; kernel drop count: 86
+$ ./udp_server -rcvbuf 0 &gt; s.out &amp;
+$ python3 client.py 100 &gt; /dev/null; wait; cat s.out
+requested SO_RCVBUF 0, getsockopt returns 1048576
+received 101 of 101 datagrams; missing by sequence number: 0; kernel drop count: 0
+</code></pre>
+
+<p class="site-block-paragraph">
+The sequence gap, the kernel's own count and the drops column of /proc/net/udp all said 66. With 1400-byte datagrams the same buffer lost 86. Left at the default (rmem_default was 1048576 on the AMD runners and 212992 on the Intel one), the socket lost nothing.
+</p>
+
+<p class="site-block-paragraph">
+The server first published here worked as well: it printed "SO_RCVBUF set to: 32768 bytes" and then 34 or 35 of the 100 datagrams in our runs. But it printed only what arrived, so seeing the loss meant counting its lines; this version counts for you.
 </p>
 
 <h2>Using strace to See Kernel-Level Drops</h2>
@@ -208,94 +252,73 @@ strace -e trace=recvfrom,setsockopt -f ./udp_server 2&gt;&amp;1 | head -40
 </code></pre>
 
 <p class="site-block-paragraph">
-Then run the client. You will see recvfrom() syscalls returning with packet sizes, but fewer calls than packets sent. The gap is your drop count. For more precise statistics, check /proc/net/udp while the server is running:
+With the server first published here and its client, two of the lines it prints:
 </p>
 
-<pre><code class="language-bash">
-cat /proc/net/udp | grep 270F
+<pre><code class="language-bash">[pid  3549] setsockopt(7, SOL_SOCKET, SO_RCVBUF, [16384], 4) = 0
+[pid  3549] recvfrom(4, "Packet 0", 2048, 0, {sa_family=AF_INET, sin_port=htons(38429), sin_addr=inet_addr("127.0.0.1")}, [112 =&gt; 16]) = 8
 </code></pre>
 
 <p class="site-block-paragraph">
-The columns are: sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode. The rx_queue column (index 4) shows how many bytes are buffered but not yet read. If this stays high (near your SO_RCVBUF limit), you have congestion. Unfortunately, /proc/net/udp does not directly expose drop counts; for that, you rely on netstat -us or monitoring /proc/net/snmp with the UdpInErrors counter.
+The setsockopt goes to fd 7, the copy that conn.File() made, and the reads come from fd 4; both are the same socket, so the setting holds. strace logged 35 or 36 recvfrom calls per run for the 100 datagrams sent, but it cannot show a drop: a dropped datagram never reaches a system call (more on reading strace output in <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">using strace to debug system call errors</a>). The kernel counts drops per socket in /proc/net/udp (270F is port 9999 in hex):
 </p>
 
-<p class="site-block-paragraph">
-A cleaner modern approach is to use the ss command with JSON output:
-</p>
-
-<pre><code class="language-bash">
-ss -uan --json | jq '.UDP[] | select(.local_address == "127.0.0.1")'
+<pre><code class="language-bash">head -1 /proc/net/udp; grep 270F /proc/net/udp
 </code></pre>
 
 <p class="site-block-paragraph">
-On systems with BPF tracing (bcc tools), you can capture drops in real time:
+With the published server still running, a second after its client finished:
 </p>
 
-<pre><code class="language-bash">
-sudo python3 /usr/share/bcc/tools/udplife.py
+<pre><code class="language-bash">$ head -1 /proc/net/udp; grep 270F /proc/net/udp
+   sl  local_address rem_address   st tx_queue rx_queue tr tm-&gt;when retrnsmt   uid  timeout inode ref pointer drops            
+  102: 0100007F:270F 00000000:0000 07 00000000:00000000 00:00000000 00000000  1001        0 17787 2 0000000000000000 66
 </code></pre>
 
 <p class="site-block-paragraph">
-This attaches eBPF probes to the kernel's UDP stack and prints every datagram, including drops, with full source/dest details.
+The last column, drops, is this socket's drop count: 66. rx_queue is the buffer in use, in hex; 0 here, because the server had caught up. The first version of this article said /proc/net/udp has no drop count; it has one.
+</p>
+
+<p class="site-block-paragraph">
+The first version also suggested ss -uan --json and bcc's udplife.py. Neither works: ss on our runner (iproute2 6.1.0) answered "ss: unrecognized option '--json'", and bcc's tools directory has tcplife.py but no udplife. Use ss -m as above, or trace the drops as shown near the end of this article.
 </p>
 
 <h2>Tuning SO_RCVBUF: Best Practices</h2>
 
 <p class="site-block-paragraph">
-Once you confirm drops, the first lever is SO_RCVBUF. How large should you set it? This depends on your packet rate, packet size, and how long your application can afford latency. A rough formula:
+Once you confirm drops, the first lever is SO_RCVBUF. How large should you set it? Large enough for the biggest burst your reader cannot keep up with, counted in kernel memory per datagram, not in payload. Our 32768-byte limit held about 34 datagrams of 8 bytes, but only about 14 of 1400 bytes.
 </p>
 
-<pre><code class="language-bash">
-SO_RCVBUF = (packets_per_second) * (average_packet_size) * (max_latency_seconds) * 2
+<p class="site-block-paragraph">
+A payload-only formula would overestimate both by far. Count the datagrams that pile up, take the memory each one costs from ss -m (r divided by the number queued), and leave headroom.
+</p>
+
+<p class="site-block-paragraph">
+The server above sets it with conn.SetReadBuffer on a socket that ListenUDP has already bound, and it takes effect: for UDP the order does not matter. For TCP it does: the buffer "must be set prior to the listen(2) or connect(2) calls" (tcp(7)).
+</p>
+
+<p class="site-block-paragraph">
+On Linux, there is also a system-wide limit: /proc/sys/net/core/rmem_max. SO_RCVBUF cannot exceed this value, and asking for more gets you the cap with no error. We set rmem_max to 212992, asked for 1 MB, then raised it to 4 MB and asked again:
+</p>
+
+<pre><code class="language-bash">$ sudo sysctl -w net.core.rmem_max=212992
+net.core.rmem_max = 212992
+$ ./udp_server -rcvbuf 1048576
+requested SO_RCVBUF 1048576, getsockopt returns 425984
+$ sudo sysctl -w net.core.rmem_max=4194304
+net.core.rmem_max = 4194304
+$ ./udp_server -rcvbuf 1048576
+requested SO_RCVBUF 1048576, getsockopt returns 2097152
 </code></pre>
 
 <p class="site-block-paragraph">
-For example, if you receive 10,000 packets per second of 500 bytes each, and you can tolerate 100 ms of buffering before drops, you need:
-</p>
-
-<pre><code class="language-bash">
-10,000 * 500 * 0.1 * 2 = 1,000,000 bytes = 1 MB
-</code></pre>
-
-<p class="site-block-paragraph">
-Set SO_RCVBUF early, before calling bind() or connect():
-</p>
-
-<pre><code class="language-go">
-fd, _ := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
-syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, 10*1024*1024)
-// Then bind or connect
-</code></pre>
-
-<p class="site-block-paragraph">
-On Linux, there is also a system-wide limit: /proc/sys/net/core/rmem_max. SO_RCVBUF cannot exceed this value. Check and raise it if needed:
-</p>
-
-<pre><code class="language-bash">
-cat /proc/sys/net/core/rmem_max
-# Typically 212992 (208 KB) by default
-# Raise it with:
-sudo sysctl -w net.core.rmem_max=134217728  # 128 MB
-</code></pre>
-
-<p class="site-block-paragraph">
-Similarly, the default starting value is controlled by /proc/sys/net/core/rmem_default. For high-traffic UDP services, set this in /etc/sysctl.conf and persist it across reboots.
+Capped, the socket got twice 212992. The kernel documentation gives 4194304 as the default rmem_max; our runners had 4194304 (Intel) and 1048576 (AMD), so check yours with sysctl net.core.rmem_max. Similarly, the default starting value is controlled by /proc/sys/net/core/rmem_default. For high-traffic UDP services, set this in /etc/sysctl.conf and persist it across reboots.
 </p>
 
 <h2>The ENOBUFS Edge Case</h2>
 
 <p class="site-block-paragraph">
-There is a subtler scenario where you might see ENOBUFS (No buffer space available) returned directly from recvfrom(). This is distinct from silent drops. ENOBUFS indicates a temporary kernel memory allocation failure, not buffer overflow on the socket. It can occur if:
-</p>
-
-<ul>
-<li>The system is under extreme memory pressure.</li>
-<li>The kernel's internal UDP buffer pool is exhausted (rare on modern systems).</li>
-<li>You are running on a system with strict memory limits (containers, VMs).</li>
-</ul>
-
-<p class="site-block-paragraph">
-If your application receives ENOBUFS, it should not treat it as a fatal error. Typically, you sleep briefly and retry the read, giving the kernel time to free memory. However, ENOBUFS is not the same as UDP receive buffer overflow; it is a system-wide resource constraint, not a per-socket tuning issue.
+ENOBUFS (No buffer space available) is a send-side error. send(2) lists it ("The output queue for a network interface was full") and adds that this normally does not occur in Linux; recv(2) does not list it at all. A full receive buffer produces no error anywhere: not for the sender, and not from recvfrom(). The first version of this article said recvfrom() returns ENOBUFS; it does not.
 </p>
 
 <h2>Comparison: UDP vs. TCP Buffer Behavior</h2>
@@ -309,7 +332,7 @@ If your application receives ENOBUFS, it should not treat it as a fatal error. T
   <tr>
     <td>Receive buffer overflow behavior</td>
     <td>Packets dropped silently by kernel; sender unaware</td>
-    <td>Sender blocked or retransmits due to congestion control</td>
+    <td>The receive window makes the sender wait; nothing is lost</td>
   </tr>
   <tr>
     <td>SO_RCVBUF tunability</td>
@@ -323,12 +346,12 @@ If your application receives ENOBUFS, it should not treat it as a fatal error. T
   </tr>
   <tr>
     <td>Visibility of drops</td>
-    <td>Requires netstat -us or /proc/net/snmp inspection</td>
+    <td>netstat -us, /proc/net/udp drops, ss -m, or SO_RXQ_OVFL in the program</td>
     <td>Observable via TCP retransmit counters and tcpdump</td>
   </tr>
   <tr>
     <td>Application-level recovery</td>
-    <td>Impossible; packet already lost at OS</td>
+    <td>Only if your own protocol resends</td>
     <td>Built-in retransmission at transport layer</td>
   </tr>
 </table>
@@ -357,31 +380,65 @@ done
 </code></pre>
 
 <p class="site-block-paragraph">
-Alternatively, use Prometheus node_exporter, which exports UDP metrics. Scrape the node_network_receive_dropped_total metric and set an alert if it increases.
+On our runner its awk read field 4 of the second Udp line in /proc/net/snmp, InErrors; field 6, RcvbufErrors, counts the receive buffer drops alone:
+</p>
+
+<pre><code class="language-bash">$ awk '/^Udp:/{getline; print $4}' /proc/net/snmp
+132
+$ grep '^Udp:' /proc/net/snmp
+Udp: InDatagrams NoPorts InErrors OutDatagrams RcvbufErrors SndbufErrors InCsumErrors IgnoredMulti MemErrors
+Udp: 306 2 132 442 132 0 0 0 0
+</code></pre>
+
+<p class="site-block-paragraph">
+Prometheus node_exporter exports these counters through its netstat collector, which keeps Udp_RcvbufErrors by default: alert when node_netstat_Udp_RcvbufErrors rises. (The first version of this article named a different metric, node_network_receive_dropped_total.)
 </p>
 
 <p class="site-block-paragraph">
-For application-level insight, you can use <a href="/programmerStories/linux-processes-and-syscalls.html">syscall tracing tools like bpftrace</a> to correlate drops with application state. Track how many bytes are in the socket receive queue when drops occur:
+To see where in the kernel packets are dropped, trace skb:kfree_skb with <a href="/programmerStories/linux-processes-and-syscalls.html">a tracing tool like bpftrace</a>. The one-liner first published here prints nothing useful: the reason is a number, and str() of it is empty.
 </p>
 
-<pre><code class="language-bash">
-sudo bpftrace -e 'tracepoint:skb:kfree_skb { printf("drop: %s\n", str(args->reason)); }'
+<pre><code class="language-bash">$ sudo bpftrace -e 'tracepoint:skb:kfree_skb { printf("drop: %s\n", str(args-&gt;reason)); }'
+Attaching 1 probe...
+drop: 
+drop:
+</code></pre>
+
+<p class="site-block-paragraph">
+Count by place and reason instead. In this run the server lost 66 datagrams, and bpftrace v0.20.2 counted 66 drops in udp_queue_rcv_one_skb with reason 6 (the two TCP lines are other traffic on the machine):
+</p>
+
+<pre><code class="language-bash">$ sudo bpftrace -e 'tracepoint:skb:kfree_skb { @[ksym(args.location), args.reason] = count(); }'
+Attaching 1 probe...
+@[tcp_v4_rcv, 3]: 1
+@[tcp_v4_do_rcv, 31]: 1
+@[udp_queue_rcv_one_skb, 6]: 66
+</code></pre>
+
+<p class="site-block-paragraph">
+The kernel's own tracing interface prints the reason by name. Enabled for the same test, it named all 66 SOCKET_RCVBUFF, the drop reason the kernel uses for a full socket receive buffer:
+</p>
+
+<pre><code class="language-bash">$ echo 1 | sudo tee /sys/kernel/tracing/events/skb/kfree_skb/enable
+$ sudo cat /sys/kernel/tracing/trace_pipe &gt; tp.txt
+$ grep -o 'location=[a-z0-9_]*.*reason: [A-Z_]*' tp.txt | sed 's/+0x[0-9a-f/x]*//' | sort | uniq -c
+     66 location=udp_queue_rcv_one_skb reason: SOCKET_RCVBUFF
 </code></pre>
 
 <h2>Interaction with Datagram Size and Fragmentation</h2>
 
 <p class="site-block-paragraph">
-The interaction between UDP receive buffer size and datagram size matters. If you set SO_RCVBUF to 64 KB but receive 1.5 KB packets, you can buffer around 42 packets. However, if you receive 8 KB packets, you fit only 8. More subtly, if packets are fragmented at the IP layer (which happens when they exceed MTU, typically 1500 bytes), the kernel reassembles them before placing them in the UDP receive buffer. This reassembly itself uses kernel memory. For large datagrams, especially those that fragment across multiple IP packets, you need a larger buffer to account for the per-packet overhead. See <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size and fragmentation</a> for more on this.
+The interaction between UDP receive buffer size and datagram size matters, though not in proportion to size: with the same 32768-byte limit, 35 of 101 datagrams got through at 8 bytes each and 15 at 1400 bytes. Datagrams larger than the MTU (typically 1500 bytes) arrive as IP fragments, which the kernel reassembles in memory of its own, limited by net.ipv4.ipfrag_high_thresh, before the whole datagram reaches the socket. See <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size and fragmentation</a> for more on this.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-1. Setting SO_RCVBUF after bind(): On some systems, the kernel may ignore the setting if the socket is already bound. Always set socket options immediately after socket creation.
+1. Worrying about bind() order for UDP: both servers in this article set SO_RCVBUF on a bound socket, and the kernel applied it (32768 read back, drops at that limit). It is TCP that needs the buffer set before listen() or connect().
 </p>
 
 <p class="site-block-paragraph">
-2. Forgetting the system-wide limit: You set SO_RCVBUF to 256 MB, but /proc/sys/net/core/rmem_max is only 212 KB. The kernel caps your request silently. Always check and raise rmem_max first.
+2. Forgetting the system-wide limit: You ask for 1 MB, rmem_max is 212992, and you get 425984 with no error, as measured above. Always check and raise rmem_max first.
 </p>
 
 <p class="site-block-paragraph">
@@ -389,7 +446,7 @@ The interaction between UDP receive buffer size and datagram size matters. If yo
 </p>
 
 <p class="site-block-paragraph">
-4. Confusing SO_RCVBUF with SO_REUSEADDR: SO_RCVBUF is for the receive buffer. SO_REUSEADDR allows rapid socket rebind. They are orthogonal; you need both for resilient UDP services.
+4. Confusing SO_RCVBUF with SO_REUSEADDR: SO_RCVBUF is for the receive buffer. SO_REUSEADDR is about binding to an address in use. They are unrelated.
 </p>
 
 <p class="site-block-paragraph">
@@ -401,31 +458,31 @@ The interaction between UDP receive buffer size and datagram size matters. If yo
 <h3>Can I detect dropped packets from inside my application?</h3>
 
 <p class="site-block-paragraph">
-Not reliably. You can count the packets you receive and compare against an external counter, but the kernel does not expose the drop count to your process. You must query /proc/net/snmp or use netstat -us from outside the application. One workaround: have the sender include a sequence number in each datagram, and your receiver logs gaps. This reveals packet loss but does not tell you if it was due to buffer overflow or network loss.
+Yes, on Linux. Set SO_RXQ_OVFL and the kernel attaches the socket's drop count to each datagram you receive (socket(7)); the server above reads it and got 66, the same as the gap in its sequence numbers. Sequence numbers in the datagrams show loss wherever it happened; SO_RXQ_OVFL counts only this socket's buffer drops.
 </p>
 
 <h3>How large should SO_RCVBUF really be?</h3>
 
 <p class="site-block-paragraph">
-There is no one-size-fits-all answer. Start with 10x the amount of data you expect to arrive in one round-trip time (RTT). For local networks with 1 ms RTT and 10 Gbps throughput, that is roughly 1.25 MB. For 10 ms RTT on the same link, 12.5 MB. Monitor drops with netstat and increase SO_RCVBUF until drops stop. Diminishing returns set in quickly; 1 GB buffers on a gigabit link are overkill.
+There is no one-size-fits-all answer. It must hold the largest burst your reader falls behind on, in kernel memory per datagram (about 960 bytes for a tiny datagram in our test, more for large ones), and stay under rmem_max or the kernel caps it. Raise it until RcvbufErrors and the socket's drop count stop rising.
 </p>
 
 <h3>Do I need to tune rmem_default, or only rmem_max?</h3>
 
 <p class="site-block-paragraph">
-rmem_default is the starting size for a new UDP socket if you do not set SO_RCVBUF. rmem_max is the absolute ceiling. For a service that receives high-volume UDP, set rmem_default high (e.g., 8 MB) so default sockets have breathing room, and set rmem_max even higher (e.g., 256 MB) to allow per-socket tuning. If you only raise rmem_max but leave rmem_default low, sockets created without explicit SO_RCVBUF tuning will still drop packets.
+rmem_default is the starting size for a new UDP socket if you do not set SO_RCVBUF. rmem_max is the absolute ceiling. Our test server got 212992 on one runner and 1048576 on another without setting anything. If you only raise rmem_max but leave rmem_default low, sockets created without explicit SO_RCVBUF tuning will still drop packets.
 </p>
 
 <h3>What about SO_RCVBUFFORCE on Linux?</h3>
 
 <p class="site-block-paragraph">
-SO_RCVBUFFORCE bypasses the rmem_max limit but requires CAP_NET_ADMIN capability (usually root). Use it with extreme caution; setting an excessively large buffer can starve other processes or destabilize the system. Modern services running in containers or with least-privilege assumptions should avoid it. Instead, ask the operator to raise rmem_max via sysctl if needed.
+SO_RCVBUFFORCE bypasses the rmem_max limit but requires CAP_NET_ADMIN capability (usually root). Use it with caution: the buffer is kernel memory, held while datagrams wait. Modern services running in containers or with least-privilege assumptions should avoid it. Instead, ask the operator to raise rmem_max via sysctl if needed.
 </p>
 
 <h3>Why does the kernel double SO_RCVBUF internally?</h3>
 
 <p class="site-block-paragraph">
-The kernel uses the extra space for sk_buff headers, socket structure overhead, and book-keeping. The doubled size is what is actually allocated from kernel memory. When you call getsockopt(SO_RCVBUF), you get the value you set, not the true allocation. This is by design to keep the API simple, but it means a 1 MB SO_RCVBUF consumes 2 MB of kernel RAM.
+socket(7) says the kernel doubles it "to allow space for bookkeeping overhead", and getsockopt returns the doubled value: our server asked for 16384 and read back 32768. The doubled value is a limit on memory charged to the socket, not memory allocated up front: ss showed r19200 of rb32768 with about 20 tiny datagrams waiting.
 </p>
 
 <h3>Can packet loss happen even if my SO_RCVBUF is large?</h3>
@@ -433,6 +490,9 @@ The kernel uses the extra space for sk_buff headers, socket structure overhead, 
 <p class="site-block-paragraph">
 Yes. If your application is blocked on recvfrom() but the kernel cannot deliver packets faster than they arrive, or if there are network-level drops (bad checksums, NIC buffer overflow, network congestion), you will lose packets regardless of SO_RCVBUF size. SO_RCVBUF only protects against application-level processing slowness, not network problems. Use tcpdump on the interface to verify packets are actually reaching your machine.
 </p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, bpftrace 0.20.2); the commands are shown with each result. The behavior they show is documented here:</p>
+<ul><li><a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7), Linux manual page</a>: SO_RCVBUF doubled and returned doubled, SO_RCVBUFFORCE, SO_RXQ_OVFL</li><li><a href="https://docs.kernel.org/admin-guide/sysctl/net.html">Linux kernel documentation: /proc/sys/net/core</a>: rmem_default, rmem_max and its default of 4194304</li><li><a href="https://man7.org/linux/man-pages/man5/proc_net.5.html">proc_net(5), Linux manual page</a>: /proc/net/udp and /proc/net/snmp</li><li><a href="https://man7.org/linux/man-pages/man8/ss.8.html">ss(8), Linux manual page</a>: the skmem fields of ss -m</li><li><a href="https://man7.org/linux/man-pages/man2/send.2.html">send(2), Linux manual page</a>: ENOBUFS</li><li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7), Linux manual page</a>: a TCP socket's buffer must be set before listen() or connect()</li><li><a href="https://github.com/torvalds/linux/blob/master/include/net/dropreason-core.h">Linux source: include/net/dropreason-core.h</a>: the SOCKET_RCVBUFF drop reason</li><li><a href="https://github.com/prometheus/node_exporter/blob/master/collector/netstat_linux.go">Prometheus node_exporter: collector/netstat_linux.go</a>: the netstat collector and its default Udp fields</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP Datagram Size Limits and Fragmentation: When Packets Break</a></li><li><a href="/programmerStories/linux-processes-and-syscalls.html">Linux Processes and System Calls, Traced With strace</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>

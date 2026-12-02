@@ -100,7 +100,7 @@
     <lastmod>2026-09-28</lastmod></url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http2-vs-http3-quic.html</loc>
-    <lastmod>2026-09-27</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/category/http/</loc>
@@ -120,15 +120,15 @@
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/tls-mtls-handshake-explained.html</loc>
-    <lastmod>2026-09-28</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html</loc>
-    <lastmod>2026-09-28</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/goroutines-vs-os-threads.html</loc>
-    <lastmod>2026-09-28</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/rest-vs-grpc.html</loc>
@@ -140,7 +140,7 @@
   </url>
   <url>
     <loc>https://codebeneath.com/recommendedTools/sql-query-performance-explain.html</loc>
-    <lastmod>2026-10-02</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/linux-processes-and-syscalls.html</loc>
@@ -148,11 +148,11 @@
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/pointers-and-memory-c-cpp.html</loc>
-    <lastmod>2026-10-07</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/container-networking-explained.html</loc>
-    <lastmod>2026-10-09</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http-keepalive-connection-pooling.html</loc>
@@ -164,11 +164,11 @@
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/tcp-socket-graceful-shutdown-go.html</loc>
-    <lastmod>2026-10-16</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http-chunked-transfer-encoding-example.html</loc>
-    <lastmod>2026-10-19</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/go-defer-order-stack-unwinding.html</loc>
@@ -176,15 +176,15 @@
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/java-x509-certificate-parsing-validation.html</loc>
-    <lastmod>2026-10-23</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html</loc>
-    <lastmod>2026-10-26</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html</loc>
-    <lastmod>2026-10-28</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/recommendedTools/linux-strace-debug-system-call-errors.html</loc>
@@ -192,19 +192,19 @@
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/python-asyncio-run-in-executor-threading.html</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html</loc>
-    <lastmod>2026-11-06</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/websocket-subprotocol-negotiation-errors.html</loc>
-    <lastmod>2026-11-11</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html</loc>
@@ -212,22 +212,26 @@
   </url>
   <url>
     <loc>https://codebeneath.com/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http-100-continue-expect-header-example.html</loc>
-    <lastmod>2026-11-18</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/go-sync-pool-object-reuse-gc-pressure.html</loc>
-    <lastmod>2026-11-23</lastmod>
+    <lastmod>2026-11-30</lastmod>
   </url>
   <url>
     <loc>https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html</loc>
+    <lastmod>2026-12-02</lastmod>
   </url>
 </urlset>

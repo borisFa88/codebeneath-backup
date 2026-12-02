@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="max-image-preview:large" />
 <title>Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath</title>
-<meta name="description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
+<meta name="description" content="Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE." />
 <link rel="canonical" href="https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html" />
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="Code Beneath" />
 <meta property="og:title" content="Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath" />
-<meta property="og:description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
+<meta property="og:description" content="Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE." />
 <meta property="og:url" content="https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit | Code Beneath" />
-<meta name="twitter:description" content="Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix "too many open files" errors using /proc/sys/fs/file-max configuration." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "description": "Learn how Linux file descriptor limits work, detect socket leaks with ulimit, and fix \"too many open files\" errors using /proc/sys/fs/file-max configuration.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-11-06", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<meta name="twitter:description" content="Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "description": "Too many open files (EMFILE) on Linux, measured: a Go socket leak hits a 1024 limit, and how Go, systemd and Docker set RLIMIT_NOFILE.", "url": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit", "item": "https://codebeneath.com/programmerStories/linux-file-descriptor-limits-socket-leaks.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,10 +47,13 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
 <h1 class="site-block-post-title">Too Many Open Files: Linux File Descriptor Limits, Socket Leaks and ulimit</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-06">November 6, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
-You deploy a service, it runs fine for hours, then crashes with "too many open files." The root cause is almost always a file descriptor socket leak, triggered by improper cleanup or hitting the system ulimit. Understanding the two-tier limit system (per-process and system-wide), how to detect leaks, and how to configure both layers properly is essential for any engineer running network services. This article shows you the exact mechanisms, monitoring commands, and working code to diagnose and fix descriptor exhaustion in production.
+<strong>Short answer:</strong> "too many open files" is EMFILE: the process reached its RLIMIT_NOFILE soft limit. We leaked TCP connections from a Go program on Linux. With the soft and hard limit both at 1024, connection 1017 failed with "socket: too many open files". With only the soft limit at 1024, Go raised it to 65535 by itself and all 3000 connections succeeded. Closing each connection kept the program at 9 descriptors. Set the limit where the process starts (LimitNOFILE= in systemd, docker run --ulimit), and find leaks by counting /proc/[PID]/fd. The system-wide limit, fs.file-max, was 9223372036854775807 on our runner.
+</p>
+<p class="site-block-paragraph">
+You deploy a service, it runs fine for hours, then crashes with "too many open files." One cause is a file descriptor leak, such as sockets that are opened and never closed; another is a limit set lower than the load needs. Understanding the two-tier limit system (per-process and system-wide), how to detect leaks, and how to configure both layers properly is essential for any engineer running network services. This article runs the code and commands on Linux and shows what they printed, so you can diagnose and fix descriptor exhaustion in production.
 </p>
 
 <h2>Understanding Linux File Descriptors and the ulimit System</h2>
@@ -64,12 +67,12 @@ There are two limits that matter:
 </p>
 
 <ol>
-<li><strong>Per-process soft and hard limits:</strong> controlled by ulimit -n and configured in /etc/security/limits.conf.</li>
-<li><strong>System-wide limit:</strong> the total number of file descriptors all processes can hold, stored in /proc/sys/fs/file-max.</li>
+<li><strong>Per-process soft and hard limits (RLIMIT_NOFILE):</strong> controlled by ulimit -n in a shell, /etc/security/limits.conf for login sessions, LimitNOFILE= for systemd services and --ulimit for Docker containers.</li>
+<li><strong>System-wide limit:</strong> /proc/sys/fs/file-max, for all processes together.</li>
 </ol>
 
 <p class="site-block-paragraph">
-If your process hits its soft ulimit, open() returns an error and errno is set to EMFILE (24). If the system runs out of global descriptors, open() fails with ENFILE (23). Both are fatal to a production service. The socket leak occurs when you accumulate unclosed file descriptors until you exhaust one of these limits.
+If your process hits its soft ulimit, open() returns an error and errno is set to EMFILE (24). If the system reaches file-max, open() fails with ENFILE (23). Go prints EMFILE as "too many open files", the message our test below ran into. The socket leak occurs when you accumulate unclosed file descriptors until you exhaust one of these limits.
 </p>
 
 <h2>Check Your Current File Descriptor Limits</h2>
@@ -93,7 +96,22 @@ ulimit -a
 </code></pre>
 
 <p class="site-block-paragraph">
-Most distributions ship with 1024 soft limit and 65536 hard limit per process. The system-wide limit is usually 80% of your RAM in KB divided by 10. On a 16 GB machine, expect around 1.3 million descriptors.
+Here is what we found on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, 2 vCPUs, 7.9 GB of memory):
+</p>
+
+<pre><code class="language-bash">shell: ulimit -Sn 65536, ulimit -Hn 65536
+fs.file-max: 9223372036854775807
+fs.nr_open: 1048576
+fs.file-nr: 1679	0	9223372036854775807
+net.core.somaxconn: 4096
+memory: 7932 MB
+systemd 255 (255.4-1ubuntu8.19)
+DefaultLimitNOFILE=65536
+DefaultLimitNOFILESoft=65536
+</code></pre>
+
+<p class="site-block-paragraph">
+The shell had 65536 for both limits. The 1024 soft limit you often meet is systemd's documented default, DefaultLimitNOFILE=1024:524288 (soft:hard); this runner's systemd was set to 65536. The kernel sizes its own default file-max from memory (its source says not to use more than 10% of memory for files), but on this runner file-max was 9223372036854775807, the largest signed 64-bit number, so only the per-process limits mattered. The version first published here said file-max is usually "80% of your RAM in KB divided by 10", about 1.3 million on 16 GB; that formula has no source.
 </p>
 
 <h2>Detect File Descriptor Socket Leaks Through Monitoring</h2>
@@ -117,88 +135,163 @@ ls -la /proc/12345/fd/
 </code></pre>
 
 <p class="site-block-paragraph">
-The /proc filesystem is the most reliable tool here. Each process gets a /proc/[PID]/fd directory with a symlink for every open descriptor. Counting the symlinks tells you exactly how many FDs the process holds right now. This works without installing lsof and is not affected by permission issues that sometimes hide lsof output. strace shows the same leak from the inside: each openat or socket call returns a new number and no close follows (see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a>).
+The /proc filesystem shows this directly. Each process gets a /proc/[PID]/fd directory with a symlink for every open descriptor. Counting the symlinks tells you exactly how many FDs the process holds right now. This works without installing lsof. strace shows the same leak from the inside: each openat or socket call returns a new number and no close follows (see <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a>).
 </p>
 
 <h2>A Runnable Socket Leak Example</h2>
 
 <p class="site-block-paragraph">
-Here is a Go program that leaks TCP sockets intentionally, so you can see the symptoms and how to detect them:
+Here is a Go program that leaks TCP sockets on purpose, so you can see the symptoms and how to detect them. In leak mode it keeps every connection; in clean mode it closes each one. It reports its own descriptor count from /proc/self/fd:
 </p>
 
-<pre><code class="language-go">
+<pre><code class="language-go">// Opens TCP connections to a local listener and keeps them (leak) or closes them (clean), reporting how many file
+// descriptors the process holds, read from /proc/self/fd.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"net"
 	"os"
+	"syscall"
 	"time"
 )
 
+func openFDs() int {
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return -1
+	}
+	return len(entries)
+}
+
 func main() {
-	if len(os.Args) &lt; 2 {
-		fmt.Fprintf(os.Stderr, "usage: %s [leak|clean]\n", os.Args[0])
-		os.Exit(1)
+	mode := flag.String("mode", "leak", "leak or clean")
+	addr := flag.String("addr", "127.0.0.1:8099", "a listening TCP address")
+	n := flag.Int("n", 3000, "connections to open")
+	hold := flag.Duration("hold", 0, "keep running this long at the end, to watch from outside")
+	flag.Parse()
+
+	var rl syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &amp;rl); err != nil {
+		fmt.Println("getrlimit:", err)
 	}
+	fmt.Printf("RLIMIT_NOFILE inside the Go program: soft=%d hard=%d\n", rl.Cur, rl.Max)
 
-	mode := os.Args[1]
-
-	if mode == "leak" {
-		// Intentional leak: connect but never close
-		fmt.Println("Opening sockets without closing (leak mode)...")
-		for i := 0; i &lt; 10000; i++ {
-			conn, err := net.Dial("tcp", "127.0.0.1:22")
-			if err != nil {
-				fmt.Printf("Dial failed at iteration %d: %v\n", i, err)
-				break
-			}
-			// BUG: We never call conn.Close()
-			if i%1000 == 0 {
-				fmt.Printf("Opened %d connections (leaking)\n", i)
-			}
+	var kept []net.Conn // leak mode keeps every connection open
+	for i := 1; i &lt;= *n; i++ {
+		conn, err := net.Dial("tcp", *addr)
+		if err != nil {
+			fmt.Printf("connection %d failed: %v (open descriptors: %d)\n", i, err, openFDs())
+			break
 		}
-	} else if mode == "clean" {
-		// Proper cleanup: close every socket
-		fmt.Println("Opening and closing sockets (clean mode)...")
-		for i := 0; i &lt; 10000; i++ {
-			conn, err := net.Dial("tcp", "127.0.0.1:22")
-			if err != nil {
-				fmt.Printf("Dial failed at iteration %d: %v\n", i, err)
-				break
-			}
+		if *mode == "leak" {
+			kept = append(kept, conn)
+		} else {
 			conn.Close()
-			if i%1000 == 0 {
-				fmt.Printf("Opened and closed %d connections\n", i)
-			}
+		}
+		if i%1000 == 0 {
+			fmt.Printf("%d connections opened, open descriptors: %d\n", i, openFDs())
 		}
 	}
-
-	fmt.Println("Sleeping for 60 seconds. Run: watch -n 1 'ls -1 /proc/[PID]/fd | wc -l'")
-	time.Sleep(60 * time.Second)
+	fmt.Printf("done: %d connections kept, open descriptors: %d\n", len(kept), openFDs())
+	time.Sleep(*hold)
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-Compile and run:
+It needs something to connect to: this small Python server accepts every connection and holds it until the client closes it.
 </p>
 
-<pre><code class="language-bash">
-go build -o fd_leak fd_leak.go
+<pre><code class="language-python"># The other end for fd_leak: accepts every connection and keeps it open until the client closes it.
+import asyncio
 
-# In terminal 1, run leak mode
-./fd_leak leak &gt; /tmp/leak.log &amp;
-PID=$!
 
-# In terminal 2, watch the FD count climb
-watch -n 1 "echo 'FD count:'; ls -1 /proc/$PID/fd 2>/dev/null | wc -l; echo 'Last 5 FDs:'; ls -1 /proc/$PID/fd 2>/dev/null | tail -5"
+async def hold(reader, writer):
+    await reader.read()  # returns when the client closes
+    writer.close()
 
-# Compare with clean mode
-./fd_leak clean &gt; /tmp/clean.log &amp;
+
+async def main():
+    srv = await asyncio.start_server(hold, "127.0.0.1", 8099, backlog=4096)
+    async with srv:
+        await srv.serve_forever()
+
+asyncio.run(main())
 </code></pre>
 
 <p class="site-block-paragraph">
-In leak mode, the FD count will steadily climb to 1024 (the soft limit), then the program will fail with "too many open files." In clean mode, the count stays constant because every socket is closed immediately after use. This is the most obvious diagnostic: a monotonically increasing FD count is a leak.
+Compile and run, three times, each in a subshell with its own limits:
+</p>
+
+<pre><code class="language-bash">$ go build -o fd_leak fd_leak.go
+$ python3 listener.py &amp;
+$ (ulimit -Sn 1024; ./fd_leak -mode leak -n 3000)
+RLIMIT_NOFILE inside the Go program: soft=65535 hard=65536
+1000 connections opened, open descriptors: 1009
+2000 connections opened, open descriptors: 2009
+3000 connections opened, open descriptors: 3009
+done: 3000 connections kept, open descriptors: 3009
+$ (ulimit -n 1024; ./fd_leak -mode leak -n 3000)
+RLIMIT_NOFILE inside the Go program: soft=1024 hard=1024
+1000 connections opened, open descriptors: 1009
+connection 1017 failed: dial tcp 127.0.0.1:8099: socket: too many open files (open descriptors: -1)
+done: 1016 connections kept, open descriptors: -1
+$ (ulimit -n 1024; ./fd_leak -mode clean -n 3000)
+RLIMIT_NOFILE inside the Go program: soft=1024 hard=1024
+1000 connections opened, open descriptors: 9
+2000 connections opened, open descriptors: 9
+3000 connections opened, open descriptors: 9
+done: 0 connections kept, open descriptors: 9
+</code></pre>
+
+<p class="site-block-paragraph">
+The same three results came out on a second runner:
+</p>
+
+<ul>
+<li>With only the soft limit lowered to 1024, the program never hit it. Go had already raised its own soft limit to 65535, one below the hard limit of 65536, and all 3000 connections stayed open (3009 descriptors).</li>
+<li>With both limits at 1024 (ulimit -n), connection 1017 failed with "socket: too many open files", which is EMFILE: 1016 connections plus the 8 descriptors the program had before it started. Its own count then read -1, because reading /proc/self/fd needs one more descriptor and none was left.</li>
+<li>In clean mode, the count stayed at 9 through 3000 connections.</li>
+</ul>
+
+<p class="site-block-paragraph">
+Go has raised the soft limit by itself since Go 1.19, in every program that imports package os. Its current source sets the soft limit to the hard limit minus 1, and says that code that wants Go to leave the limit alone can set the hard limit. The kernel sees the same value: here is /proc/[PID]/limits of the program started with a soft limit of 1024:
+</p>
+
+<pre><code class="language-bash">$ (ulimit -Sn 1024; ./fd_leak -mode leak -n 10 -hold 4s &gt; /dev/null) &amp;
+$ grep 'open files' /proc/3960/limits
+Max open files            65535                65536                files
+</code></pre>
+
+<p class="site-block-paragraph">
+The program first published here did not compile ("declared and not used: conn"), and it promised a failure at 1024 that, in Go, only comes when the hard limit is 1024 too.
+</p>
+
+<h3>Watching the leak from outside</h3>
+
+<p class="site-block-paragraph">
+Here the program holds 500 connections for 30 seconds while we look at it from the shell:
+</p>
+
+<pre><code class="language-bash">$ ./fd_leak -mode leak -n 500 -hold 30s &gt; leak.out &amp;
+$ cat leak.out
+RLIMIT_NOFILE inside the Go program: soft=65536 hard=65536
+done: 500 connections kept, open descriptors: 509
+$ ls /proc/3967/fd | wc -l
+508
+$ ls -l /proc/3967/fd | tail -3 | awk '{print $9, $10, $11}'
+97 -&gt; socket:[37805]
+98 -&gt; socket:[37806]
+99 -&gt; socket:[37807]
+$ grep 'open files' /proc/3967/limits
+Max open files            65536                65536                files     
+$ cat /proc/sys/fs/file-nr
+2703	0	9223372036854775807
+</code></pre>
+
+<p class="site-block-paragraph">
+ls counted 508: 500 sockets and 8 other descriptors. The program counted 509, because its own read of /proc/self/fd holds one more while it runs. Each socket has its own inode number. The first field of file-nr is the number of allocated file handles on the whole system, and the last one is file-max.
 </p>
 
 <h2>Proper Resource Cleanup in Production Code</h2>
@@ -253,7 +346,7 @@ func main() {
 </code></pre>
 
 <p class="site-block-paragraph">
-The defer statement is your safety net. Even if handleConnection panics, the defer runs and closes the socket. In Java and Python, use try-finally or context managers:
+The defer statement is your safety net: Close runs on every return path. In Java and Python, use try-finally or context managers:
 </p>
 
 <pre><code class="language-java">
@@ -298,10 +391,14 @@ while True:
 	t.start()
 </code></pre>
 
+<p class="site-block-paragraph">
+We checked all three: the Go server passes go vet, the Java method compiles with javac (Temurin 25) inside a class that imports java.io.* and java.net.Socket, and the Python server compiles.
+</p>
+
 <h2>Configuring ulimit Permanently</h2>
 
 <p class="site-block-paragraph">
-Raising the soft limit to the hard limit for your application is essential. There are three ways to configure ulimit settings:
+A process may raise its own soft limit up to the hard limit; only raising the hard limit needs privilege (CAP_SYS_RESOURCE). There are three common places to set the limits:
 </p>
 
 <h3>Method 1: /etc/security/limits.conf</h3>
@@ -318,13 +415,31 @@ myuser hard nofile 65536
 # Restart your shell or log in again for changes to take effect
 </code></pre>
 
+<p class="site-block-paragraph">
+limits.conf is applied by the pam_limits module to user login sessions (limits.conf(5)). For a service started by systemd, set the limit in its unit file instead.
+</p>
+
 <h3>Method 2: Systemd service file</h3>
 
-<pre><code class="language-bash">
-# In your service file
+<pre><code class="language-bash"># In your service file
 [Service]
+# one value sets the soft and the hard limit
 LimitNOFILE=65536
-LimitNOFILEHard=65536
+# or soft:hard, to set them separately
+# LimitNOFILE=4096:8192
+</code></pre>
+
+<p class="site-block-paragraph">
+systemd has no LimitNOFILEHard= setting, which the version first published here used. We tried both with systemd-run -p, which starts a command as a temporary service with the given setting:
+</p>
+
+<pre><code class="language-bash">$ sudo systemd-run --pipe --wait -p LimitNOFILE=65536 -p LimitNOFILEHard=65536 sh -c 'ulimit -Sn; ulimit -Hn'
+Unknown assignment: LimitNOFILEHard=65536
+$ sudo systemd-run --pipe --wait -p LimitNOFILE=4096:8192 sh -c 'ulimit -Sn; ulimit -Hn'
+4096
+8192
+Finished with result: success
+Main processes terminated with: code=exited/status=0
 </code></pre>
 
 <h3>Method 3: Raise at startup in your application</h3>
@@ -362,25 +477,31 @@ func main() {
 }
 </code></pre>
 
-<h2>Monitoring System-Wide File Descriptor Limits</h2>
-
-<p class="site-block-paragraph">
-Even if a single process can open 65536 descriptors, the system might allow only 2 million total. When you hit this, all processes fail to open files. Monitor both:
-</p>
-
-<pre><code class="language-bash">
-# Current system-wide limit
-cat /proc/sys/fs/file-max
-
-# Currently allocated descriptors (sum across all processes)
-cat /proc/sys/fs/file-nr
-
-# Output format: allocated, unused, max
-# Example: 2048    128    262144
+<pre><code class="language-bash">$ go build -o rlimit rlimit.go
+$ (ulimit -Sn 1024; ./rlimit)
+Current: soft=65535, hard=65536
+Raised soft limit to 65536
 </code></pre>
 
 <p class="site-block-paragraph">
-If allocated is close to max, you have too many processes holding descriptors. Raise file-max:
+Before main ran, Go had already raised the soft limit from 1024 to 65535, so in Go this code only takes the last step to the hard limit. Its error message is also off: raising the soft limit up to the hard limit needs no CAP_SYS_RESOURCE; only raising the hard limit does (getrlimit(2)).
+</p>
+
+<h2>Monitoring System-Wide File Descriptor Limits</h2>
+
+<p class="site-block-paragraph">
+Even if each process stays under its own limit, all of them together can reach fs.file-max; then opening a file fails with ENFILE in every process (proc_sys_fs(5)). Monitor both:
+</p>
+
+<pre><code class="language-bash"># Current system-wide limit
+cat /proc/sys/fs/file-max
+
+# Allocated file handles, then 0, then the limit
+cat /proc/sys/fs/file-nr
+</code></pre>
+
+<p class="site-block-paragraph">
+On our runner they read 9223372036854775807, and 2703 0 9223372036854775807 while the leak above held 500 sockets: the system-wide limit was out of reach. The example values first published here (2048 128 262144) were invented. If allocated is close to the maximum on your system, raise file-max, after checking that the new value is higher than the current one (on our runner, the 2097152 below would have lowered it):
 </p>
 
 <pre><code class="language-bash">
@@ -398,8 +519,7 @@ sudo sysctl -p
 Here is a bash script that monitors both per-process and system-wide limits to catch socket leaks early:
 </p>
 
-<pre><code class="language-bash">
-#!/bin/bash
+<pre><code class="language-bash">#!/bin/bash
 # Monitor file descriptor usage
 
 set -e
@@ -433,9 +553,9 @@ while true; do
 		exit 1
 	fi
 
-	FD_COUNT=$(ls -1 /proc/$PID/fd 2>/dev/null | wc -l)
-	SOFT_LIMIT=$(cat /proc/$PID/limits 2>/dev/null | grep "open files" | awk '{print $4}')
-	HARD_LIMIT=$(cat /proc/$PID/limits 2>/dev/null | grep "open files" | awk '{print $5}')
+	FD_COUNT=$(ls -1 /proc/$PID/fd 2&gt;/dev/null | wc -l)
+	SOFT_LIMIT=$(cat /proc/$PID/limits 2&gt;/dev/null | grep "open files" | awk '{print $4}')
+	HARD_LIMIT=$(cat /proc/$PID/limits 2&gt;/dev/null | grep "open files" | awk '{print $5}')
 
 	echo "Open FDs: $FD_COUNT"
 	echo "Soft limit: $SOFT_LIMIT"
@@ -444,12 +564,52 @@ while true; do
 
 	if [ $FD_COUNT -gt 0 ]; then
 		echo "Top 10 open FD types:"
-		ls -1 /proc/$PID/fd | xargs -I {} sh -c "readlink /proc/$PID/fd/{} 2>/dev/null || echo '(unknown)'" | sort | uniq -c | sort -rn | head -10
+		ls -1 /proc/$PID/fd | xargs -I {} readlink /proc/$PID/fd/{} | sed 's/:\[[0-9]*\]$//' | sort | uniq -c | sort -rn | head -10
 	fi
 
 	sleep $INTERVAL
 done
 </code></pre>
+
+<p class="site-block-paragraph">
+Its first screen, on the leaking process above (blank lines removed):
+</p>
+
+<pre><code class="language-bash">$ bash monitor.sh 3967
+Monitoring FD usage for PID 3967 (interval 2s)
+Press Ctrl+C to stop
+=== System-wide ===
+Allocated: 2802 / 9223372036854775807 (0%)
+=== Process 3967 ===
+Open FDs: 508
+Soft limit: 65536
+Hard limit: 65536
+Top 10 open FD types:
+    500 socket
+      2 pipe
+      1 anon_inode:[eventpoll]
+      1 anon_inode:[eventfd]
+      1 /sys/fs/cgroup/system.slice/hosted-compute-agent.service/cpu.max
+</code></pre>
+
+<p class="site-block-paragraph">
+The 500 leaked sockets show as one line. The version first published here grouped by the whole readlink target, and each socket has its own inode number, so on the same process it printed one line per socket:
+</p>
+
+<pre><code class="language-bash">Open FDs: 508
+Soft limit: 65536
+Hard limit: 65536
+Top 10 open FD types:
+      1 socket:[39237]
+      1 socket:[39236]
+      1 socket:[39235]
+      1 socket:[39234]
+      1 socket:[39233]
+</code></pre>
+
+<p class="site-block-paragraph">
+The fixed version changes one line: sed drops the inode number before counting.
+</p>
 
 <h2>Common Mistakes</h2>
 
@@ -469,23 +629,23 @@ done
 </tr>
 <tr>
 <td>Closing in the wrong goroutine/thread</td>
-<td>Leaks or double-close panics</td>
+<td>Leaks, or a socket closed while still in use</td>
 <td>Close in the same function that opened. Use defer to guarantee it runs.</td>
 </tr>
 <tr>
-<td>Raising only soft limit, not hard limit</td>
-<td>Process still crashes after a while</td>
-<td>Set both soft and hard, or use Setrlimit at startup.</td>
+<td>Lowering or raising only the soft limit for a Go program</td>
+<td>No effect: Go sets its soft limit to the hard limit minus 1 at startup</td>
+<td>Set the hard limit (ulimit -Hn, LimitNOFILE=, --ulimit).</td>
 </tr>
 <tr>
 <td>Not monitoring system-wide limit</td>
 <td>All processes fail suddenly even though individual processes look fine</td>
-<td>Watch /proc/sys/fs/file-nr and file-max. Raise file-max before you need it.</td>
+<td>Watch /proc/sys/fs/file-nr and file-max (ENFILE). Raise file-max before you need it.</td>
 </tr>
 <tr>
-<td>Checking only lsof, trusting it is complete</td>
-<td>Real leak missed because lsof lost access or was slow</td>
-<td>Use ls /proc/[PID]/fd as the source of truth. It is instant and never lies.</td>
+<td>Reading only the count, not the types</td>
+<td>500 sockets look like 500 unrelated lines</td>
+<td>Group the readlink targets with the inode number removed, as the script above does.</td>
 </tr>
 </tbody>
 </table>
@@ -493,85 +653,83 @@ done
 <h2>Integration with Security Best Practices</h2>
 
 <p class="site-block-paragraph">
-For production deployment, file descriptor limits are part of a broader hardening strategy. Use ulimit to constrain processes, isolate services in containers with their own limits, and log any failures. A network service should treat EMFILE (too many open files) as a fatal error and alert on-call immediately, because it means either the application has a leak or the infrastructure is under attack (connection flood).
+For production deployment, file descriptor limits are part of a broader hardening strategy. Use ulimit to constrain processes, isolate services in containers with their own limits, and log any failures. A network service should log EMFILE (too many open files) and alert on it: the process has run out of descriptors, whether from a leak, from more load than its limit allows, or from a connection flood.
 </p>
 
 <h2>Testing Under Load</h2>
 
 <p class="site-block-paragraph">
-Before production, stress-test your service to find leaks early. Use tools like Apache Bench, wrk, or custom load generators to hammer your service for 10 to 60 minutes while watching FD count. If it climbs, you have a leak. If it stays constant, you are ready.
+Before production, put your service under load (Apache Bench, wrk, or your own load generator) and watch its descriptor count with the monitoring script above. If it climbs and does not come back down when the load stops, you have a leak.
 </p>
-
-<pre><code class="language-bash">
-# Example: benchmark while monitoring
-PID=$(pgrep -f "your_app")
-(watch -n 1 "ls -1 /proc/$PID/fd | wc -l") &amp;
-WATCH_PID=$!
-
-# Run load test for 5 minutes
-ab -n 100000 -c 100 http://127.0.0.1:8080/
-
-# Stop monitor
-kill $WATCH_PID
-</code></pre>
 
 <h2>FAQ</h2>
 
 <h3>What is the difference between soft and hard limit?</h3>
 
 <p class="site-block-paragraph">
-The soft limit is what the process actually enforces. The hard limit is the maximum you can raise the soft limit to without root privilege. A non-root process can lower a hard limit but cannot raise it. Root can raise both arbitrarily.
+The kernel enforces the soft limit: past it, new descriptors fail with EMFILE. The hard limit is the ceiling for the soft limit. An unprivileged process may set its soft limit anywhere from 0 up to the hard limit, and lower its hard limit, irreversibly; raising the hard limit needs CAP_SYS_RESOURCE (getrlimit(2)), and even then /proc/sys/fs/nr_open caps it (1048576 on our runner).
 </p>
 
 <h3>Can I set per-process limits without modifying limits.conf?</h3>
 
 <p class="site-block-paragraph">
-Yes, from inside your application using syscall.Setrlimit (Go), Resource.setRlimit (Java), or resource.setrlimit (Python). This runs at program startup and takes effect immediately. It requires the capability CAP_SYS_RESOURCE (usually available to root or in privileged containers).
+Yes, from inside your application with the setrlimit system call (syscall.Setrlimit in Go, as in Method 3). It takes effect immediately. Raising the soft limit up to the hard limit needs no privilege; raising the hard limit needs CAP_SYS_RESOURCE. A Go program already raises its soft limit at startup.
 </p>
 
 <h3>Why does my Go server still show EMFILE even after raising ulimit?</h3>
 
 <p class="site-block-paragraph">
-Check two things: First, verify the process actually has the raised limit using cat /proc/[PID]/limits. Second, check if you are also hitting the system-wide limit by reading /proc/sys/fs/file-nr. If the allocated count is near file-max, raise file-max.
+Check two things. First, the limit the process really has: cat /proc/[PID]/limits. Go sets its soft limit to one below the hard limit by itself, so the hard limit is the one that counts; with both at 1024, our test program failed at connection 1017. Second, the system-wide count in /proc/sys/fs/file-nr against file-max, though that failure is ENFILE, not EMFILE.
 </p>
 
 <h3>Is it safe to set file-max very high?</h3>
 
 <p class="site-block-paragraph">
-Yes. File descriptors are allocated on demand, so a high file-max does not use memory. On a 64-bit system, setting it to 2 to 4 million is common and safe. Avoid extreme values (10+ million) unless you know the workload.
-</p>
-
-<h3>What if /proc/sys/fs/file-nr shows allocated near max but I do not see high process FD counts?</h3>
-
-<p class="site-block-paragraph">
-Some of those descriptors might be held by the kernel itself (inode caches, dentry caches, etc.). Use lsof -p to check individual processes. If totals do not add up, the kernel is likely holding them. This is normal and usually harmless, but if you are running out of descriptors, containers or process isolation helps.
+Our Ubuntu 24.04 runner ran with the largest possible value, 9223372036854775807, so there only the per-process limits applied. The kernel's own default is sized from memory: its source says not to use more than 10% of memory for files.
 </p>
 
 <h3>How do I track which FDs are sockets vs files?</h3>
 
 <p class="site-block-paragraph">
-Run readlink /proc/[PID]/fd/[FD_NUM]. Socket FDs show as socket:[inode_number]. Regular files show as /path/to/file. Pipes show as pipe:[inode_number]. This helps identify leaks: if you see thousands of socket:12345 entries, you have leaked sockets.
+Run readlink /proc/[PID]/fd/[FD_NUM]. Socket FDs show as socket:[inode_number]. Regular files show as /path/to/file. Pipes show as pipe:[inode_number]. This helps identify leaks: if you see hundreds of socket:[...] entries, each with a different number, you have leaked sockets. The monitoring script above groups them.
 </p>
 
 <h3>Can I recover from EMFILE without restarting the process?</h3>
 
 <p class="site-block-paragraph">
-You can attempt to close old sockets or files, but by the time you hit EMFILE, your process is crippled. The safer approach is to fail fast, alert, and restart. Some frameworks offer circuit breaker patterns that reject new connections before hitting the limit, giving you time to gracefully drain and restart.
+Closing descriptors you no longer need frees room for new ones. But at the limit, even small things fail: our test program could not open /proc/self/fd to count its own descriptors (it printed -1). The safer approach is to fail fast, alert, and restart.
 </p>
 
 <h3>Should I use a connection pool to avoid opening too many sockets?</h3>
 
 <p class="site-block-paragraph">
-Yes. A connection pool reuses sockets, so you open, say, 50 to 200 persistent connections and keep them alive. This is much more efficient than opening a new socket for every request. See database driver documentation (pgx, mysql, redis) for pool tuning. A well-tuned pool with proper timeouts and health checks will almost never leak. For HTTP clients the pool is keep-alive; <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows the TIME_WAIT sockets a client piles up without it.
+Yes. A connection pool reuses a set of open sockets instead of opening one per request. See your database driver's documentation (pgx, mysql, redis) for pool tuning. For HTTP clients the pool is keep-alive; <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling, measured</a> shows the TIME_WAIT sockets a client piles up without it.
 </p>
 
-<h3>How does Docker or Kubernetes affect file descriptor limits?</h3>
+<h3>How does Docker affect file descriptor limits?</h3>
 
 <p class="site-block-paragraph">
-Containers inherit the host kernel's file-max but can have their own per-container limits set via --ulimit (Docker) or resources.limits (Kubernetes). Set both the host-level file-max and the container-level ulimit to ensure consistent behavior. Check limit inside the container with ulimit -n.
+Docker sets the per-process limits for each container with --ulimit. On our runner, a container started with plain docker run got 65536 for both limits, and one started with --ulimit nofile=2048:4096 got exactly that:
 </p>
+
+<pre><code class="language-bash">$ docker run --rm alpine sh -c 'ulimit -Sn; ulimit -Hn'
+65536
+65536
+$ docker run --rm --ulimit nofile=2048:4096 alpine sh -c 'ulimit -Sn; ulimit -Hn'
+2048
+4096
+</code></pre>
+
+<p class="site-block-paragraph">
+Check the limit inside your own containers with ulimit -n. More on Linux internals in our <a href="/category/security/">Security and Linux articles</a>.
+</p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">
+The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, systemd 255, Docker; AMD EPYC 9V74 and 9V45 machines), with each command shown next to what it printed. The behavior they show is documented here:
+</p>
+<ul><li><a href="https://man7.org/linux/man-pages/man2/getrlimit.2.html">getrlimit(2), Linux manual page</a>: soft and hard limits, CAP_SYS_RESOURCE, EMFILE</li><li><a href="https://man7.org/linux/man-pages/man5/proc_sys_fs.5.html">proc_sys_fs(5), Linux manual page</a>: file-max and ENFILE, the fields of file-nr, nr_open</li><li><a href="https://github.com/torvalds/linux/blob/master/fs/file_table.c">Linux source: fs/file_table.c</a>: the default file-max, no more than 10% of memory</li><li><a href="https://go.dev/doc/go1.19">Go 1.19 release notes</a>: programs that import os raise their soft limit</li><li><a href="https://github.com/golang/go/blob/master/src/syscall/rlimit.go">Go source: syscall/rlimit.go</a>: the soft limit set to the hard limit minus 1</li><li><a href="https://man7.org/linux/man-pages/man5/systemd.exec.5.html">systemd.exec(5)</a>: LimitNOFILE= with one value or soft:hard</li><li><a href="https://man7.org/linux/man-pages/man5/systemd-system.conf.5.html">systemd-system.conf(5)</a>: DefaultLimitNOFILE= defaults to 1024:524288</li><li><a href="https://docs.docker.com/reference/cli/docker/container/run/">docker container run reference</a>: --ulimit</li><li><a href="https://github.com/torvalds/linux/blob/master/include/uapi/asm-generic/errno-base.h">Linux source: errno-base.h</a>: ENFILE is 23, EMFILE is 24</li><li><a href="https://man7.org/linux/man-pages/man5/limits.conf.5.html">limits.conf(5), Linux manual page</a>: pam_limits and login sessions, nofile</li></ul>
 </div>
-<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/category/security/">Security</a></li><li><a href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">1 tools which i like and recommend to use</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/category/security/">Security</a></li><li><a href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">1 tools which i like and recommend to use</a></li><li><a href="/programmerStories/linux-seccomp-system-call-filtering-sandbox.html">Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>
 <footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
 </div>

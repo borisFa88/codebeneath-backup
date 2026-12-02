@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath</title>
+<meta name="description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
+<link rel="canonical" href="https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath" />
+<meta property="og:description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
+<meta property="og:url" content="https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy | Code Beneath" />
+<meta name="twitter:description" content="Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "name": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "description": "Learn how to build a Linux seccomp filter example for syscall blocking sandbox protection. Control untrusted code execution with practical policy techniques.", "url": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html", "inLanguage": "en-US", "dateModified": "2026-12-02", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy", "item": "https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
+<h1 class="site-block-post-title">Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-02">December 2, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph">
+Sandboxing untrusted code on Linux means controlling what system calls a process can execute. A Linux seccomp filter example can demonstrate syscall blocking sandbox techniques that restrict a malicious or buggy application to only the operations it legitimately needs. Seccomp, the kernel's secure computing mode, intercepts system calls before they run and either allows or rejects them based on a filter policy. This article shows you exactly how to write, load, and test seccomp filters with working code, plus the common gotchas that trip up most engineers.
+</p>
+
+<h2>What Seccomp Does and Why You Need It</h2>
+
+<p class="site-block-paragraph">
+Seccomp is a Linux kernel mechanism that runs in-process and acts as a gate for system calls. When a process triggers a syscall, the kernel checks the active seccomp filter policy before allowing execution. If the syscall matches a deny rule, the kernel sends a signal (usually SIGSYS) or returns an error code (EPERM, E2BIG, or a custom value). There is no userspace involvement, no IPC round-trip, and no overhead per allowed syscall after the filter loads.
+</p>
+
+<p class="site-block-paragraph">
+The main use case is defense in depth. Even if your application or a library inside it is compromised, seccomp prevents the attacker from forking, executing shells, opening unexpected files, or making network connections. You can restrict a web service to only read and write to its data directory, never spawn subprocesses, and never open raw sockets. The kernel enforces the policy, not your code, so the boundary is enforced by the hardware and the OS, not by logic that might have bugs.
+</p>
+
+<h2>Seccomp Modes: Strict vs. Filter</h2>
+
+<p class="site-block-paragraph">
+Linux has two seccomp modes. Strict mode (PR_SET_SECCOMP with mode 1) allows only read, write, exit, and sigreturn syscalls. It is too restrictive for most real applications. Filter mode (mode 2) lets you define custom policies using Berkeley Packet Filter (BPF) bytecode. The kernel interprets the BPF program and decides what to do for each syscall.
+</p>
+
+<p class="site-block-paragraph">
+Most developers use libseccomp, a library that generates BPF bytecode from a high-level C API or configuration language. Writing raw BPF is tedious and error-prone. We will start with libseccomp, then show raw syscall usage so you understand what happens beneath.
+</p>
+
+<h2>Building a Seccomp Filter with libseccomp</h2>
+
+<p class="site-block-paragraph">
+Here is a complete, runnable C program that loads a seccomp filter denying execve, fork, and clone syscalls. The process will still be able to read, write, and exit cleanly, but attempting execve will trigger SIGSYS.
+</p>
+
+<pre><code class="language-c">#define _GNU_SOURCE
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;string.h&gt;
+#include &lt;seccomp.h&gt;
+#include &lt;linux/seccomp.h&gt;
+#include &lt;sys/prctl.h&gt;
+
+void handle_sigsys(int sig, siginfo_t *info, void *context) {
+    fprintf(stderr, "Caught SIGSYS: blocked syscall %d\n", info-&gt;si_syscall);
+    exit(1);
+}
+
+int main(void) {
+    scmp_filter_ctx ctx;
+    int rc;
+    struct sigaction sa;
+
+    /* Install handler for SIGSYS */
+    memset(&amp;sa, 0, sizeof(sa));
+    sa.sa_sigaction = handle_sigsys;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSYS, &amp;sa, NULL);
+
+    /* Create filter context, default action is ALLOW */
+    ctx = seccomp_init(SCMP_ACT_ALLOW);
+    if (ctx == NULL) {
+        perror("seccomp_init");
+        return 1;
+    }
+
+    /* Add rules to block dangerous syscalls */
+    rc = seccomp_rule_add(ctx, SCMP_ACT_KILL_PROCESS, SCMP_SYS(execve), 0);
+    if (rc &lt; 0) {
+        perror("seccomp_rule_add execve");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    rc = seccomp_rule_add(ctx, SCMP_ACT_KILL_PROCESS, SCMP_SYS(fork), 0);
+    if (rc &lt; 0) {
+        perror("seccomp_rule_add fork");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    rc = seccomp_rule_add(ctx, SCMP_ACT_KILL_PROCESS, SCMP_SYS(clone), 0);
+    if (rc &lt; 0) {
+        perror("seccomp_rule_add clone");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    /* Load the filter into the kernel */
+    rc = seccomp_load(ctx);
+    if (rc &lt; 0) {
+        perror("seccomp_load");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    seccomp_release(ctx);
+
+    /* Now we are sandboxed */
+    printf("Seccomp filter loaded. Attempting to exec /bin/sh...\n");
+    fflush(stdout);
+
+    /* This will trigger SIGSYS */
+    execve("/bin/sh", NULL, NULL);
+
+    /* Should never reach here */
+    printf("Exec succeeded (should not happen)\n");
+    return 0;
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+To compile this, you need the libseccomp development files. On Ubuntu or Debian, install libseccomp-dev, then compile and run:
+</p>
+
+<pre><code class="language-bash">gcc -o sandbox_demo sandbox_demo.c -lseccomp
+./sandbox_demo
+</code></pre>
+
+<p class="site-block-paragraph">
+The program prints a message, then attempts to exec. The kernel intercepts the execve syscall, finds it in the deny list, and delivers SIGSYS before the exec happens. The process terminates with a nonzero exit status. To inspect exactly what happens at the syscall level, you can run this program under strace to observe the syscall attempt and the signal delivery. Examine the output to verify that the execve call never completes. For detailed techniques on inspecting syscall behavior, see the guide on <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">using strace to debug Linux system call errors</a>.
+</p>
+
+<h2>Filter Logic and Rule Ordering</h2>
+
+<p class="site-block-paragraph">
+Seccomp filters evaluate rules in order. The first rule that matches a syscall determines the action. This means you must be careful about rule ordering if you have both allow and deny rules. A common gotcha is setting the default action to ALLOW and then trying to add specific DENY rules. This works, but every syscall not explicitly denied is allowed, which is a permissive posture.
+</p>
+
+<p class="site-block-paragraph">
+A better practice is to use a default action of SCMP_ACT_ERRNO(EACCES) or SCMP_ACT_KILL_PROCESS and then explicitly allow only the syscalls you need. This is called a whitelist or allowlist approach. Here is an example:
+</p>
+
+<pre><code class="language-c">#define _GNU_SOURCE
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;string.h&gt;
+#include &lt;seccomp.h&gt;
+#include &lt;sys/prctl.h&gt;
+
+int main(void) {
+    scmp_filter_ctx ctx;
+    int rc;
+
+    /* Create filter with default action DENY */
+    ctx = seccomp_init(SCMP_ACT_ERRNO(EPERM));
+    if (ctx == NULL) {
+        perror("seccomp_init");
+        return 1;
+    }
+
+    /* Whitelist essential syscalls */
+    int allowed_syscalls[] = {
+        SCMP_SYS(read),
+        SCMP_SYS(write),
+        SCMP_SYS(open),
+        SCMP_SYS(openat),
+        SCMP_SYS(close),
+        SCMP_SYS(exit_group),
+        SCMP_SYS(exit),
+        SCMP_SYS(mmap),
+        SCMP_SYS(mprotect),
+        SCMP_SYS(brk),
+        SCMP_SYS(madvise),
+        SCMP_SYS(ioctl),
+    };
+
+    int num_allowed = sizeof(allowed_syscalls) / sizeof(allowed_syscalls[0]);
+
+    for (int i = 0; i &lt; num_allowed; i++) {
+        rc = seccomp_rule_add(ctx, SCMP_ACT_ALLOW, allowed_syscalls[i], 0);
+        if (rc &lt; 0) {
+            fprintf(stderr, "Failed to add rule for syscall %d\n", allowed_syscalls[i]);
+            seccomp_release(ctx);
+            return 1;
+        }
+    }
+
+    rc = seccomp_load(ctx);
+    if (rc &lt; 0) {
+        perror("seccomp_load");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    seccomp_release(ctx);
+
+    printf("Whitelist seccomp filter loaded.\n");
+
+    /* Try to fork, should fail with EPERM */
+    pid_t pid = fork();
+    if (pid &lt; 0) {
+        perror("fork");
+        printf("Fork blocked by seccomp filter as expected.\n");
+    } else {
+        printf("Fork succeeded (should not happen with whitelist)\n");
+        exit(0);
+    }
+
+    return 0;
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+Compile and run this the same way. The fork syscall is not in the allow list, so when the kernel evaluates it against the default action SCMP_ACT_ERRNO(EPERM), it rejects the call and returns the EPERM error code. The process continues running (not killed), but the syscall fails. This is gentler than SCMP_ACT_KILL_PROCESS and lets your application handle the error gracefully. For understanding how processes and syscalls interact at a deeper level, see the article on <a href="/programmerStories/linux-processes-and-syscalls.html">Linux processes and system calls, traced with strace</a>.
+</p>
+
+<h2>Conditional Rules and Arguments</h2>
+
+<p class="site-block-paragraph">
+Seccomp filters can inspect syscall arguments. For example, you might allow open but only for files in a specific directory, or allow mmap but reject executable pages. The seccomp_rule_add_exact function and the SCMP_CMP macros let you add conditions:
+</p>
+
+<pre><code class="language-c">#define _GNU_SOURCE
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;seccomp.h&gt;
+#include &lt;sys/prctl.h&gt;
+#include &lt;sys/mman.h&gt;
+
+int main(void) {
+    scmp_filter_ctx ctx;
+    int rc;
+
+    /* Deny by default */
+    ctx = seccomp_init(SCMP_ACT_ERRNO(EPERM));
+    if (ctx == NULL) {
+        perror("seccomp_init");
+        return 1;
+    }
+
+    /* Allow read, write, exit */
+    seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(read), 0);
+    seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(write), 0);
+    seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(exit_group), 0);
+
+    /* Allow mmap only without PROT_EXEC */
+    seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(mmap),
+                     1, SCMP_CMP(2, SCMP_CMP_MASKED_EQ, PROT_EXEC, 0));
+
+    if (seccomp_load(ctx) &lt; 0) {
+        perror("seccomp_load");
+        seccomp_release(ctx);
+        return 1;
+    }
+
+    seccomp_release(ctx);
+
+    printf("Filter loaded with conditional mmap rule.\n");
+    printf("mmap(NULL, 4096, PROT_READ|PROT_WRITE, ...) should succeed.\n");
+
+    /* This should succeed */
+    void *p = mmap(NULL, 4096, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p != MAP_FAILED) {
+        printf("Non-executable mmap succeeded.\n");
+    } else {
+        perror("mmap");
+    }
+
+    printf("Attempting mmap with PROT_EXEC should fail.\n");
+    p = mmap(NULL, 4096, PROT_READ | PROT_EXEC,
+             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) {
+        perror("mmap with PROT_EXEC");
+        printf("Executable mmap blocked as expected.\n");
+    } else {
+        printf("Executable mmap succeeded (should not happen)\n");
+    }
+
+    return 0;
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+The SCMP_CMP macro takes a register/argument number, a comparison operator, and a value. Argument 2 of mmap is the prot flags. SCMP_CMP_MASKED_EQ checks if (arg &amp; mask) equals value. This gives you fine-grained control over which operations are allowed based on their parameters.
+</p>
+
+<h2>Seccomp in Other Languages: Python and Go</h2>
+
+<p class="site-block-paragraph">
+Python and Go also have bindings to libseccomp. Here is a Python example using the seccomp module. Most Python distributions include python3-seccomp if you install it via apt:
+</p>
+
+<pre><code class="language-python">#!/usr/bin/env python3
+import sys
+import os
+
+try:
+    import seccomp
+    
+    f = seccomp.SyscallFilter(seccomp.ALLOW)
+    f.add_rule(seccomp.ALLOW, 'read')
+    f.add_rule(seccomp.ALLOW, 'write')
+    f.add_rule(seccomp.ALLOW, 'exit_group')
+    f.add_rule(seccomp.DENY, 'execve')
+    f.add_rule(seccomp.DENY, 'fork')
+    f.load()
+    
+    print("Seccomp filter loaded via Python seccomp module")
+    print("Attempting os.fork()...")
+    
+    try:
+        os.fork()
+        print("Fork succeeded (should not happen)")
+    except OSError as e:
+        print(f"Fork blocked: {e}")
+        
+except ImportError:
+    print("seccomp module not installed. Install with: pip3 install seccomp")
+    sys.exit(1)
+</code></pre>
+
+<p class="site-block-paragraph">
+In Go, you can use the libseccomp Go bindings:
+</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	seccomp "github.com/seccomp/libseccomp-golang"
+)
+
+func main() {
+	// Create filter: allow by default
+	filter, err := seccomp.NewFilter(seccomp.ActAllow)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to create filter: %v\n", err)
+		os.Exit(1)
+	}
+	defer filter.Release()
+
+	// Add rules to block dangerous syscalls
+	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("execve"))
+	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("fork"))
+	filter.AddRule(seccomp.ActKillProcess, seccomp.SyscallID("clone"))
+
+	// Load filter into kernel
+	if err := filter.Load(); err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to load filter: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Println("Seccomp filter loaded via Go")
+	fmt.Println("Attempting to execute /bin/bash...")
+
+	cmd := exec.Command("/bin/bash")
+	err = cmd.Run()
+	if err != nil {
+		fmt.Printf("Exec blocked: %v\n", err)
+	} else {
+		fmt.Println("Exec succeeded (should not happen)")
+	}
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+To use the Go version, install the seccomp bindings: go get github.com/seccomp/libseccomp-golang. Then compile with go build and run. All three languages end up calling the same kernel mechanism, so the behavior is identical.
+</p>
+
+<h2>Comparing Seccomp With Other Sandboxing Approaches</h2>
+
+<table>
+<tr>
+<th>Mechanism</th>
+<th>Kernel Support</th>
+<th>Granularity</th>
+<th>Performance</th>
+<th>Use Case</th>
+</tr>
+<tr>
+<td>Seccomp Filter</td>
+<td>Linux 3.5+</td>
+<td>Per syscall with args</td>
+<td>Negligible overhead</td>
+<td>Restrict unprivileged processes</td>
+</tr>
+<tr>
+<td>AppArmor</td>
+<td>Linux 2.6.36+</td>
+<td>Path-based files, caps</td>
+<td>Moderate overhead</td>
+<td>Mandatory access control, app profiles</td>
+</tr>
+<tr>
+<td>SELinux</td>
+<td>Linux 2.6+</td>
+<td>Mandatory access control</td>
+<td>Moderate to high overhead</td>
+<td>System-wide security policy</td>
+</tr>
+<tr>
+<td>Pledge (OpenBSD)</td>
+<td>OpenBSD 5.9+</td>
+<td>Predefined groups</td>
+<td>Negligible overhead</td>
+<td>Simplified seccomp for BSD</td>
+</tr>
+<tr>
+<td>Containers (cgroups)</td>
+<td>Linux 2.6.24+</td>
+<td>Resource isolation</td>
+<td>Varies</td>
+<td>Process group limits, not syscall filtering</td>
+</tr>
+</table>
+
+<p class="site-block-paragraph">
+Seccomp is lightweight, fine-grained, and in-kernel with no userspace round-trip. It is ideal for restricting what an already-running process can do. AppArmor and SELinux are more heavyweight and policy-centric, applying to all programs matching a profile. Containers isolate resources but do not filter syscalls by default (though you can combine them with seccomp). For comprehensive information on security mechanisms, refer to the <a href="/category/security/">security and Linux category</a> on this site.
+</p>
+
+<h2>Common Mistakes and Gotchas</h2>
+
+<p class="site-block-paragraph">
+One frequent mistake is forgetting to allow exit or exit_group. If your filter denies all exits, the process cannot terminate normally and lingers as a zombie or gets stuck. Always whitelist exit_group and exit if you use a default-deny policy.
+</p>
+
+<p class="site-block-paragraph">
+Another gotcha is not accounting for syscall number differences between architectures. A syscall that is execve on x86_64 (number 59) is different on arm64 or x86. Use SCMP_SYS(execve) in libseccomp to handle this automatically, not raw numbers.
+</p>
+
+<p class="site-block-paragraph">
+Third, ordering matters if you mix allow and deny rules on the same syscall. The kernel evaluates from first to last. If you add ALLOW then DENY for the same syscall with different argument conditions, the first match wins. This can lead to unexpected behavior. Keep your policy logic simple and use either all-whitelist or all-blacklist when possible.
+</p>
+
+<p class="site-block-paragraph">
+Fourth, seccomp filters are per-thread in some contexts. When a thread calls seccomp_load, only that thread gets the filter. Other threads in the same process may not have it yet. For single-threaded programs or if you load the filter very early (in main before creating threads), this is not a problem. For multithreaded services, consider using SECCOMP_SET_MODE_FILTER with the PR_SET_NO_NEW_PRIVS option set first to prevent circumvention.
+</p>
+
+<p class="site-block-paragraph">
+Fifth, be aware that some syscalls have multiple entry points or variants. For example, execve, execveat, and execv all invoke execution. Blocking one but not the other leaves a gap. Use strace to run your application and log all syscalls it makes. Run the command strace -c ./your_app to get a summary table at the end. Cross-reference against your filter to find gaps. The trace will show frequencies and counts, helping you identify whether you have covered the most common code paths.
+</p>
+
+<h2>Testing and Verification</h2>
+
+<p class="site-block-paragraph">
+To verify that your seccomp filter is actually loaded and working, compile and run your program under strace with the -f flag to follow all syscalls, including across fork/clone. After you load the filter, run with strace -e trace=seccomp,prctl ./your_app to see the seccomp loading syscalls. For a full trace with blocked syscall attempts, run strace -e trace=execve,fork,clone ./your_app. The strace output will show syscall attempts that result in signal delivery (SIGSYS) or errno returns, depending on your SCMP_ACT choice. For more on inspecting syscalls with strace, see the guide on using strace to debug Linux system call errors.
+</p>
+
+<p class="site-block-paragraph">
+You can also check /proc/self/status while the process is running. The Seccomp line will display the filter mode:
+</p>
+
+<pre><code class="language-bash">grep Seccomp /proc/self/status
+</code></pre>
+
+<p class="site-block-paragraph">
+The kernel reports 0 for no seccomp, 1 for strict mode, and 2 for filter mode. Run this command inside a process that has loaded your filter to confirm filter mode 2 is active. This is a quick way to verify the kernel applied your policy without running strace.
+</p>
+
+<h2>Integration With Real Applications</h2>
+
+<p class="site-block-paragraph">
+In practice, seccomp filters are most useful when integrated into application startup before untrusted code runs. A web server might load a filter that allows only read, write, and mmap to its data directory and denies fork/execve so it cannot spawn shells. A Java runtime or container system (Docker, podman) can apply seccomp profiles to sandboxed processes. For understanding file descriptor and resource limits that complement seccomp, see the article on <a href="/programmerStories/linux-file-descriptor-limits-socket-leaks.html">Linux file descriptor limits, socket leaks, and ulimit</a>.
+</p>
+
+<p class="site-block-paragraph">
+Most cloud orchestration platforms support specifying a seccomp policy as part of a container or pod manifest. The policy is usually expressed as a JSON file listing allowed and blocked syscalls, then passed to the container runtime. The runtime translates it to a seccomp filter and loads it in the kernel before the application runs.
+</p>
+
+<h2>FAQ</h2>
+
+<h3>Can seccomp be bypassed?</h3>
+<p class="site-block-paragraph">
+No, not from the process itself. Seccomp is enforced by the kernel at the CPU level. The only way to disable or change a seccomp filter is if the process had CAP_SYS_ADMIN capability before loading the filter, but once loaded with no-new-privs set, the process cannot escalate. Use PR_SET_NO_NEW_PRIVS before loading the filter to prevent privilege escalation bypasses.
+</p>
+
+<h3>What action should I use for denied syscalls?</h3>
+<p class="site-block-paragraph">
+SCMP_ACT_ALLOW for syscalls you want to allow. For denial, choose between SCMP_ACT_ERRNO(error) which returns an error code (like EPERM or ENOTSUP) and lets the process continue, or SCMP_ACT_KILL_PROCESS which terminates the process immediately. SCMP_ACT_TRAP sends SIGSYS signal to the process, letting it handle the denial in a signal handler. Use ERRNO for recoverable denials, KILL_PROCESS for security-critical ones.
+</p>
+
+<h3>How do I debug what syscalls my app needs?</h3>
+<p class="site-block-paragraph">
+Run strace -c ./your_app to get a summary of all syscalls used. Use strace -e trace=file ./your_app to see only file I/O syscalls, strace -e trace=network for network syscalls, and so on. Build your filter around the syscalls you see. Then test your filter and gradually reduce the allowed set as you verify it still works.
+</p>
+
+<h3>Can I apply seccomp to a running process?</h3>
+<p class="site-block-paragraph">
+Only from within the process itself or via ptrace if you are root. Seccomp is per-process and per-thread, so there is no way to externally attach a filter to an already-running process without ptrace. The process must call prctl(PR_SET_SECCOMP, ...) or libseccomp_load() itself or be hooked by a debugger.
+</p>
+
+<h3>Does seccomp slow down my application?</h3>
+<p class="site-block-paragraph">
+Allowed syscalls have negligible overhead. The filter is a simple BPF program evaluated in-kernel with no context switches. Denied syscalls incur a small kernel overhead to check and reject them, but this is negligible compared to the syscall itself. Modern systems have very fast seccomp filter evaluation.
+</p>
+
+<h3>Can I use seccomp with shared libraries or dynamically loaded code?</h3>
+<p class="site-block-paragraph">
+Yes. Seccomp is applied to the entire process and all its threads. If a shared library makes a syscall, the filter applies. This is actually a strength: you can restrict an untrusted third-party library without modifying its code. Load the filter early, before calling the library.
+</p>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/programmerStories/linux-processes-and-syscalls.html">Linux Processes and System Calls, Traced With strace</a></li><li><a href="/category/security/">Security and Linux</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>

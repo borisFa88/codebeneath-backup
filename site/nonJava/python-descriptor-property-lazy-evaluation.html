@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern | Code Beneath" />
 <meta name="twitter:description" content="Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "description": "Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code.", "url": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html", "inLanguage": "en-US", "dateModified": "2026-11-25", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "description": "Learn how to implement a python descriptor protocol example with lazy evaluation caching to defer expensive computations and boost performance in production code.", "url": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern", "item": "https://codebeneath.com/nonJava/python-descriptor-property-lazy-evaluation.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,16 +47,19 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">Python Descriptor Protocol and Property Caching: Lazy Evaluation Pattern</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-25">November 25, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
 <p class="site-block-paragraph">
-Python's descriptor protocol is a low-level mechanism that powers properties, methods, and class variables. Understanding it lets you build reusable lazy-loading wrappers that cache expensive computations and defer work until a value is actually needed. A python descriptor protocol example with lazy evaluation caching will teach you what happens beneath the decorator syntax and show you when descriptors beat the simpler @property decorator for real production use.
+<strong>Short answer:</strong> a descriptor is an object on a class whose type defines <code>__get__</code> (and optionally <code>__set__</code> or <code>__delete__</code>); Python calls it when the attribute is read. For lazy caching, a descriptor with only <code>__get__</code> that stores the result in <code>instance.__dict__</code> under its own name computes once, because on later reads the instance dictionary wins. <code>functools.cached_property</code> (Python 3.8+) does exactly this. On our runner (Python 3.12.3) a cached read cost 28 to 31 ns, against 14 ns for a plain attribute and 40 ns for an @property. The TTL example first published here stopped with a TypeError before it could run; the fixed version is below.
+</p>
+<p class="site-block-paragraph">
+Python's descriptor protocol is a low-level mechanism that powers properties, methods, classmethod and staticmethod. Understanding it lets you build reusable lazy-loading wrappers that cache expensive computations and defer work until a value is actually needed. A python descriptor protocol example with lazy evaluation caching will teach you what happens beneath the decorator syntax and show you when descriptors beat the simpler @property decorator.
 </p>
 
 <h2>What the Descriptor Protocol Actually Is</h2>
 
 <p class="site-block-paragraph">
-When you write <code>obj.attribute</code>, Python doesn't just return the value. It follows a lookup chain: check the instance dictionary first, then the class dictionary, then parent classes. If what it finds in the class dictionary has a <code>__get__</code> method, Python calls that method instead of returning the raw value. That method is called a descriptor.
+When you write <code>obj.attribute</code>, Python doesn't just return the value. For an instance it searches in this order: data descriptors on the class (and its parents) first, then the instance dictionary, then non-data descriptors, then plain class variables, and last <code>__getattr__</code> if the class defines one. A descriptor is an object stored on the class whose type has a <code>__get__</code> method; when Python finds one, it calls that method instead of returning the object itself.
 </p>
 
 <p class="site-block-paragraph">
@@ -64,7 +67,7 @@ A descriptor is any object in a class that defines at least one of these three m
 </p>
 
 <p class="site-block-paragraph">
-Most Python developers never write descriptors. They use @property, @classmethod, @staticmethod. But those decorators are themselves descriptors. When you understand the protocol, you can build reusable caching wrappers that work across many classes without repeating boilerplate.
+You may never write a descriptor yourself, yet you use them all the time: @property, @classmethod, @staticmethod and @functools.cached_property are all implemented as descriptors. When you understand the protocol, you can build reusable caching wrappers that work across many classes without repeating boilerplate.
 </p>
 
 <h2>Building a Lazy-Loaded Descriptor with Caching</h2>
@@ -123,7 +126,23 @@ if __name__ == "__main__":
 </code></pre>
 
 <p class="site-block-paragraph">
-Run this code and you will see the message "Opening connection..." printed only once. The second access pulls the value straight from the instance dictionary, bypassing the descriptor. This is lazy evaluation: work is deferred until the attribute is first accessed.
+Output on our runner:
+</p>
+
+<pre><code class="language-bash">$ python3 ex1_lazy.py
+First access:
+Opening connection to localhost:5432...
+connected to localhost:5432
+
+Second access (cached):
+connected to localhost:5432
+
+Instance dict after caching:
+{'host': 'localhost:5432', 'connection': 'connected to localhost:5432'}
+</code></pre>
+
+<p class="site-block-paragraph">
+"Opening connection..." prints only once, and the result sits in the instance dictionary under the attribute's own name. LazyProperty defines only <code>__get__</code>, so it is a non-data descriptor: on the second read the instance dictionary wins, and Python returns the stored value without calling <code>__get__</code>. This is lazy evaluation: work is deferred until the attribute is first accessed. The standard library has the same thing built in since Python 3.8: <code>functools.cached_property</code> computes the value once and then keeps it as a normal attribute of the instance.
 </p>
 
 <h2>Comparison: Descriptor vs. @property Decorator</h2>
@@ -196,7 +215,7 @@ This works fine for a single property. But if you need lazy caching on ten prope
 <tr>
 <td>Cache location</td>
 <td>Must use a private attribute like _value</td>
-<td>Can use instance.__dict__ directly (more efficient)</td>
+<td>Can use instance.__dict__ directly: 28 to 31 ns per cached read on our runner, against 40 ns for the @property</td>
 </tr>
 </tbody>
 </table>
@@ -240,7 +259,16 @@ except AttributeError as e:
 </code></pre>
 
 <p class="site-block-paragraph">
-The fix, as shown in the LazyProperty class above, is to check <code>if instance is None: return self</code>. When accessing through the class, return the descriptor itself, not the computed value. This allows introspection and documentation tools to work correctly.
+Output on our runner:
+</p>
+
+<pre><code class="language-bash">$ python3 ex3_buggy.py
+computed
+ERROR: 'NoneType' object has no attribute '__dict__'
+</code></pre>
+
+<p class="site-block-paragraph">
+On the instance it works; on the class, <code>instance</code> is <code>None</code> and the descriptor fails with an AttributeError. The fix, as shown in the LazyProperty class above, is to check <code>if instance is None: return self</code>. When accessing through the class, return the descriptor itself, not the computed value; the test suite below checks exactly that.
 </p>
 
 <h2>Descriptor with TTL: Time-Based Cache Expiration</h2>
@@ -253,85 +281,85 @@ In real production systems, you often need a cache that expires. Here is a descr
 
 
 class CachedProperty:
-    """A descriptor that caches a value with an optional TTL (time-to-live)."""
-    
+    """A descriptor that caches a value on the instance, for ttl seconds (None: for good)."""
+
     def __init__(self, func, ttl=None):
-        """
-        Args:
-            func: The function to call to compute the value.
-            ttl: Time-to-live in seconds. None means cache forever.
-        """
         self.func = func
         self.ttl = ttl
         self.name = func.__name__
         self.cache_key = f"_cached_{self.name}"
         self.time_key = f"_time_{self.name}"
-    
+
     def __get__(self, instance, owner):
         if instance is None:
             return self
-        
-        now = time.time()
-        
-        # Check if cached value exists and is still fresh.
-        cached_value = instance.__dict__.get(self.cache_key)
+        now = time.monotonic()
         cached_time = instance.__dict__.get(self.time_key)
-        
-        if cached_value is not None:
-            if self.ttl is None:
-                # No expiration.
-                return cached_value
-            elif cached_time is not None and (now - cached_time) &lt; self.ttl:
-                # Cache is still fresh.
-                return cached_value
-        
-        # Compute new value and update cache.
+        if cached_time is not None and (self.ttl is None or now - cached_time &lt; self.ttl):
+            return instance.__dict__[self.cache_key]
         value = self.func(instance)
         instance.__dict__[self.cache_key] = value
         instance.__dict__[self.time_key] = now
-        
         return value
+
+
+def cached_property(ttl=None):
+    """Decorator form: @cached_property(ttl=5)."""
+    return lambda func: CachedProperty(func, ttl)
 
 
 class APIClient:
     """Example: a client that fetches user data from an API."""
-    
+
     def __init__(self, user_id):
         self.user_id = user_id
-    
-    @CachedProperty(lambda self: self._fetch_user(), ttl=5)
+
+    @cached_property(ttl=5)
     def user(self):
-        pass
-    
-    def _fetch_user(self):
         print(f"Fetching user {self.user_id} from API...")
-        import time
         time.sleep(0.05)
         return {"id": self.user_id, "name": "Alice"}
 
 
 if __name__ == "__main__":
     client = APIClient(42)
-    
+
     print("First fetch:")
     print(client.user)
-    
+
     print("\nImmediate second fetch (cached):")
     print(client.user)
-    
+
     print("\nWait 6 seconds, then fetch again:")
     time.sleep(6)
     print(client.user)
 </code></pre>
 
 <p class="site-block-paragraph">
-This is more realistic. The cache expires after 5 seconds, forcing a fresh computation. Notice that we use separate keys for the value and the timestamp so they do not collide.
+Output on our runner:
+</p>
+
+<pre><code class="language-bash">$ python3 ttl.py
+First fetch:
+Fetching user 42 from API...
+{'id': 42, 'name': 'Alice'}
+
+Immediate second fetch (cached):
+{'id': 42, 'name': 'Alice'}
+
+Wait 6 seconds, then fetch again:
+Fetching user 42 from API...
+{'id': 42, 'name': 'Alice'}
+</code></pre>
+
+<p class="site-block-paragraph">
+The second read comes from the cache; after 6 seconds the 5 second TTL has expired, and the API is called again. The value and its timestamp are stored under separate keys that are not the attribute's own name, so Python calls <code>__get__</code> on every read, and <code>__get__</code> can check the age. The age comes from <code>time.monotonic()</code>, which system clock updates do not affect. The version first published here applied the descriptor as <code>@CachedProperty(lambda self: self._fetch_user(), ttl=5)</code>: that builds a CachedProperty and then calls it with the method, and Python stopped at the class definition with "TypeError: 'CachedProperty' object is not callable". The small decorator factory <code>cached_property(ttl=5)</code> above fixes that. The first version also treated a cached <code>None</code> as missing; the fixed one checks the timestamp instead.
 </p>
 
 <h2>Use Case: ORM-Like Lazy Loading of Related Objects</h2>
 
 <p class="site-block-paragraph">
-Descriptors shine in ORM code (like SQLAlchemy or Django ORM) where you want to load related records only when accessed. Here is a simplified example:
+Descriptors suit ORM code, where a related record should load only when it is accessed (the Python Descriptor HowTo has an ORM example of its own). Here is a simplified example:
 </p>
 
 <pre><code class="language-python">class ForeignKey:
@@ -402,13 +430,29 @@ if __name__ == "__main__":
 </code></pre>
 
 <p class="site-block-paragraph">
-The <code>__set_name__</code> method is a Python 3.6+ feature that lets the descriptor know its own attribute name without manual registration. The descriptor uses that to cache the related object in a predictable location on the instance.
+Output on our runner:
+</p>
+
+<pre><code class="language-bash">$ python3 ex5_fk.py
+Book created, author not loaded yet.
+Book: The Go Programming Language
+
+Accessing book.author (triggers load):
+SELECT * FROM Author WHERE id = 1
+Author(id=1, name='Unknown')
+
+Accessing book.author again (cached):
+Author(id=1, name='Unknown')
+</code></pre>
+
+<p class="site-block-paragraph">
+The query runs once. <code>__set_name__</code> (Python 3.6+) is called automatically when the class is created, so the descriptor learns its own attribute name, <code>author</code>, without manual registration, and caches the related object under <code>_fk_author</code> on the instance.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-<strong>Not checking for None in __get__:</strong> Always return self when instance is None. Otherwise, accessing the descriptor on the class will crash or behave unexpectedly.
+<strong>Not checking for None in __get__:</strong> Always return self when instance is None. Otherwise, accessing the descriptor on the class fails, as the AttributeError above shows.
 </p>
 
 <p class="site-block-paragraph">
@@ -420,7 +464,7 @@ The <code>__set_name__</code> method is a Python 3.6+ feature that lets the desc
 </p>
 
 <p class="site-block-paragraph">
-<strong>Using __set_name__ without a fallback:</strong> __set_name__ is called at class definition time in Python 3.6+. In older code or when descriptors are created dynamically, you must pass the name explicitly or store it differently.
+<strong>Using __set_name__ without a fallback:</strong> __set_name__ is called automatically only when the class is created. If you assign a descriptor to a class attribute later, it is not called, so call it yourself (<code>descriptor.__set_name__(cls, name)</code>) or pass the name in.
 </p>
 
 <h2>Testing Lazy Evaluation and Cache Behavior</h2>
@@ -494,7 +538,7 @@ if __name__ == "__main__":
 </code></pre>
 
 <p class="site-block-paragraph">
-Save this as test_descriptor.py and run <code>python -m unittest test_descriptor</code>. All four tests should pass, confirming that lazy evaluation and caching work as expected.
+Save this as test_descriptor.py and run <code>python -m unittest test_descriptor</code>. All four tests passed on our runner with Python 3.12.3 ("Ran 4 tests", "OK").
 </p>
 
 <h2>Descriptor Protocol vs. __getattr__ and __getattribute__</h2>
@@ -514,7 +558,76 @@ Yes. A descriptor defined on a parent class is found by the descriptor lookup pr
 <h3>What is the performance cost of a descriptor vs. a plain attribute?</h3>
 
 <p class="site-block-paragraph">
-Accessing a descriptor is slightly slower than reading an instance variable because Python must call __get__. But once the value is cached in instance.__dict__, the second access is just a dict lookup, not much slower than a plain attribute. The performance hit is negligible for most applications. If you are caching expensive operations (database calls, network requests), the descriptor overhead is irrelevant.
+A cached read is cheap, but not free. This program reads each kind of attribute two million times, five times over, and keeps the best run:
+</p>
+
+<pre><code class="language-python"># What one read of a cached attribute costs: a plain attribute, LazyProperty after the first access,
+# @property guarding a _value attribute, and functools.cached_property after the first access.
+import functools
+import timeit
+
+
+class LazyProperty:
+    def __init__(self, func):
+        self.func = func
+        self.name = func.__name__
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        value = instance.__dict__.get(self.name)
+        if value is None:
+            value = self.func(instance)
+            instance.__dict__[self.name] = value
+        return value
+
+
+class Plain:
+    def __init__(self):
+        self.value = 42
+
+
+class Lazy:
+    @LazyProperty
+    def value(self):
+        return 42
+
+
+class Prop:
+    def __init__(self):
+        self._value = None
+
+    @property
+    def value(self):
+        if self._value is None:
+            self._value = 42
+        return self._value
+
+
+class Std:
+    @functools.cached_property
+    def value(self):
+        return 42
+
+
+N = 2_000_000
+for name, cls in (("plain attribute", Plain), ("LazyProperty, cached", Lazy),
+                  ("@property with _value", Prop), ("functools.cached_property", Std)):
+    obj = cls()
+    obj.value  # the first read fills any cache
+    best = min(timeit.repeat("obj.value", globals={"obj": obj}, number=N, repeat=5))
+    print(f"{name:28} {best / N * 1e9:5.1f} ns per read")
+</code></pre>
+
+<pre><code class="language-bash">$ python3 bench_access.py
+plain attribute               13.8 ns per read
+LazyProperty, cached          28.4 ns per read
+@property with _value         40.1 ns per read
+functools.cached_property     29.1 ns per read
+</code></pre>
+
+<p class="site-block-paragraph">
+Over six runs on two runners (Python 3.12.3): plain attribute 13.7 to 13.8 ns, LazyProperty after caching 27.7 to 30.9 ns, functools.cached_property 29.1 to 32.3 ns, and the @property with a _value check 39.8 to 40.3 ns. A cached descriptor read cost about twice a plain attribute, and less than the @property, which runs its Python getter on every read. Next to a database call or a network request, these nanoseconds do not matter.
 </p>
 
 <h3>Can a descriptor return a different value each time?</h3>
@@ -532,8 +645,57 @@ Both @staticmethod and @classmethod are themselves descriptors. @staticmethod.__
 <h3>Can I delete a descriptor-cached value to force recomputation?</h3>
 
 <p class="site-block-paragraph">
-Yes. Implement <code>__delete__(self, instance)</code> and remove the cached value from instance.__dict__. Then the next access will recompute. You could also expose a method like invalidate() that clears the cache. This is especially useful for testing.
+Yes. When the value is cached under the attribute's own name, as in LazyProperty and functools.cached_property, you do not need <code>__delete__</code>: <code>del obj.attr</code> removes the value from the instance dictionary, and the next read computes it again.
 </p>
+
+<pre><code class="language-python">class LazyProperty:
+    def __init__(self, func):
+        self.func = func
+        self.name = func.__name__
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        value = instance.__dict__.get(self.name)
+        if value is None:
+            value = self.func(instance)
+            instance.__dict__[self.name] = value
+        return value
+
+
+class Report:
+    @LazyProperty
+    def total(self):
+        print("computing total")
+        return 42
+
+
+r = Report()
+print(r.total)
+print(r.total)
+del r.total  # deletes the cached value from r.__dict__; LazyProperty has no __delete__
+print(r.__dict__)
+print(r.total)
+</code></pre>
+
+<pre><code class="language-bash">$ python3 del_cache.py
+computing total
+42
+42
+{}
+computing total
+42
+</code></pre>
+
+<p class="site-block-paragraph">
+The CachedProperty with a TTL stores its value under other keys, so it would need its own <code>__delete__</code>, or a method like invalidate(), that removes them. For blocking calls inside async code, see <a href="/nonJava/python-asyncio-run-in-executor-threading.html">when to use asyncio run_in_executor</a>, measured the same way; for how Python compares with Java and C++, see <a href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++</a>. More Python, Go, Java and C++ internals are in our <a href="/category/languages/">programming languages articles</a>.
+</p>
+
+<h2>Sources</h2>
+<p class="site-block-paragraph">
+The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, Python 3.12.3); the commands are shown with each result. The behavior they show is documented here:
+</p>
+<ul><li><a href="https://docs.python.org/3/howto/descriptor.html">Python Descriptor HowTo</a>: the lookup order (data descriptors, then the instance dictionary, then non-data descriptors), @property, @classmethod and @staticmethod as descriptors, and an ORM example</li><li><a href="https://docs.python.org/3/library/functools.html#functools.cached_property">Python docs: functools.cached_property</a>: computed once (Python 3.8+), cleared by deleting the attribute</li><li><a href="https://docs.python.org/3/reference/datamodel.html#object.__set_name__">Python data model</a>: __set_name__ (Python 3.6+, not called for attributes added later), __getattr__ and __getattribute__</li><li><a href="https://docs.python.org/3/library/time.html#time.monotonic">Python docs: time.monotonic</a>: not affected by system clock updates</li></ul>
 
 </article>
 </div>

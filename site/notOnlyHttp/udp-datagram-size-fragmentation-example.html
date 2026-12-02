@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="max-image-preview:large" />
 <title>UDP Datagram Size Limits and Fragmentation: When Packets Break | Code Beneath</title>
-<meta name="description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss, and recover datagrams across networks." />
+<meta name="description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out." />
 <link rel="canonical" href="https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html" />
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="Code Beneath" />
 <meta property="og:title" content="UDP Datagram Size Limits and Fragmentation: When Packets Break | Code Beneath" />
-<meta property="og:description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss, and recover datagrams across networks." />
+<meta property="og:description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out." />
 <meta property="og:url" content="https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="UDP Datagram Size Limits and Fragmentation: When Packets Break | Code Beneath" />
-<meta name="twitter:description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss, and recover datagrams across networks." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "description": "UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss, and recover datagrams across networks.", "url": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html", "inLanguage": "en-US", "dateModified": "2026-10-26", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<meta name="twitter:description" content="UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "description": "UDP maximum datagram size fragmentation example: test limits, trigger IP fragmentation, measure loss per fragment, and watch reassembly memory run out.", "url": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Datagram Size Limits and Fragmentation: When Packets Break", "item": "https://codebeneath.com/notOnlyHttp/udp-datagram-size-fragmentation-example.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,16 +47,17 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">UDP Datagram Size Limits and Fragmentation: When Packets Break</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-10-26">October 26, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> a UDP datagram with more than the path MTU minus 28 bytes of payload (1472 bytes at the usual MTU of 1500) leaves in IP fragments, and losing any one fragment loses the whole datagram. With 1% of packets dropped on a 1500-byte link, we lost about 1% of datagrams per fragment, 5.0% and 6.1% at six fragments (8000 bytes) on two runners; with 10% dropped, 47% and 50%. Worse, a lost fragment leaves the others waiting in the kernel's reassembly memory for 30 seconds. Under steady 10% loss that 4 MB filled up, and every datagram of 5000 bytes or more was lost.</p>
 <p class="site-block-paragraph">
-UDP has no built-in stream reassembly like TCP. When you send a datagram larger than the network can carry in one frame, the kernel fragments it at the IP layer, and any single lost fragment kills the entire message. Understanding UDP maximum datagram size fragmentation example scenarios is critical because they fail silently, often at scale or under bad network conditions, and most developers encounter this only after production incidents. This article walks you through exactly where the limits come from, how fragmentation breaks, and how to measure it with working code.
+UDP has no built-in stream reassembly like TCP. When you send a datagram larger than the network can carry in one frame, the kernel fragments it at the IP layer, and any single lost fragment kills the entire message. Understanding UDP maximum datagram size fragmentation example scenarios is critical because they fail silently, often at scale or under bad network conditions, and most developers encounter this only after production incidents. This article walks you through exactly where the limits come from, how fragmentation breaks, and how to measure it with working code. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
 </p>
 
 <h2>The Hard Limits</h2>
 
 <p class="site-block-paragraph">
-UDP has a theoretical maximum payload of 65,535 bytes (the 16-bit length field in the UDP header). But that is not the practical limit. The real constraint is the Maximum Transmission Unit (MTU), typically 1500 bytes on Ethernet. Your datagram must fit in one IP packet. If it does not, the IP layer fragments it into multiple packets, each with its own header. If any fragment is lost in transit, the entire datagram is lost. There is no retransmission like TCP. Gone.
+UDP's length field is 16 bits and counts its own 8-byte header (RFC 768), and so does IPv4's total length, which includes the IP header (RFC 791). The largest UDP payload over IPv4 is therefore 65,535 - 20 - 8 = 65,507 bytes. But that is not the practical limit. The real constraint is the Maximum Transmission Unit (MTU), typically 1500 bytes on Ethernet. Your datagram must fit in one IP packet. If it does not, the IP layer fragments it into multiple packets, each with its own header. If any fragment is lost in transit, the entire datagram is lost. There is no retransmission like TCP. Gone.
 </p>
 
 <p class="site-block-paragraph">
@@ -70,11 +71,11 @@ On a 1500-byte MTU network:
 </ul>
 
 <p class="site-block-paragraph">
-If you send 1500 bytes of UDP payload, the kernel must split it. Packet 1 carries 1472 bytes, packet 2 carries 28 bytes. Both must arrive or the receiver gets nothing. Loss probability scales with fragment count. This is not a theoretical risk: it is why DNS uses TCP for responses larger than 512 bytes, why NTP limits payloads to 152 bytes, and why your game server likely hard-caps message size.
+If you send 1500 bytes of UDP payload, the kernel must split it. Packet 1 carries 1472 bytes, packet 2 carries 28 bytes. Both must arrive or the receiver gets nothing. Loss probability scales with fragment count, as the test below shows. RFC 8085, the IETF's guidelines for UDP applications, says fragmentation "decreases communication reliability and efficiency and should be avoided", and RFC 8900 is titled "IP Fragmentation Considered Fragile". Classic DNS keeps UDP messages to 512 bytes unless both sides use EDNS(0) (RFC 6891; see <a href="/notOnlyHttp/dns-resolution-step-by-step.html">DNS resolution step by step</a>).
 </p>
 
 <p class="site-block-paragraph">
-The situation worsens if you traverse tunnels (VPN, MPLS) or go over wireless. Those layers add overhead, shrinking the effective MTU further. On some paths, it can drop to 1280 or even lower.
+The situation worsens if you traverse tunnels (VPN, MPLS) or go over wireless. Those layers add overhead, shrinking the effective MTU further. On some paths it is well below 1500. IPv6 guarantees at least 1280 on every link (RFC 8200).
 </p>
 
 <h2>Measuring MTU with Path MTU Discovery</h2>
@@ -84,298 +85,179 @@ Path MTU Discovery (PMTUD) is supposed to help. The sender sets the DF (Don't Fr
 </p>
 
 <p class="site-block-paragraph">
-You can probe the path MTU yourself using a binary search. Start with a guess (say 1472 bytes), increment until you get nothing back, then narrow the range. Here is a working Java example:
+On Linux you can ask the kernel instead of guessing. With IP_MTU_DISCOVER set to IP_PMTUDISC_DO, the kernel sets DF on every datagram and rejects, with EMSGSIZE, any datagram bigger than the path MTU it knows; IP_MTU reads that MTU (IP_MTU_DISCOVER(2const)). This Python program does both, toward a socket on the same machine:
 </p>
 
-<pre><code class="language-java">import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
+<pre><code class="language-python"># Ask Linux not to fragment (IP_PMTUDISC_DO): a datagram too big for the path then fails at send with EMSGSIZE
+# instead of leaving in fragments.
+import socket
 
-public class MTUProbe {
-  public static void main(String[] args) throws Exception {
-    String host = args.length > 0 ? args[0] : "8.8.8.8";
-    int port = 53; // DNS
-    int timeout = 2000;
+IP_MTU_DISCOVER = getattr(socket, "IP_MTU_DISCOVER", 10)
+IP_PMTUDISC_DO = getattr(socket, "IP_PMTUDISC_DO", 2)
+IP_MTU = getattr(socket, "IP_MTU", 14)
 
-    InetAddress addr = InetAddress.getByName(host);
-    int low = 100, high = 1472, discovered = 0;
-
-    System.out.println("Probing path MTU to " + host + ":" + port);
-
-    while (low <= high) {
-      int mid = (low + high) / 2;
-      boolean reached = probeSize(addr, port, mid, timeout);
-
-      System.out.printf("Size %d: %s\n", mid, reached ? "OK" : "FAIL");
-
-      if (reached) {
-        discovered = mid;
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-
-    int payloadMTU = discovered - 28; // 20 bytes IP + 8 bytes UDP
-    System.out.printf("\nPath MTU: %d bytes, safe UDP payload: %d bytes\n",
-        discovered, payloadMTU);
-  }
-
-  static boolean probeSize(InetAddress addr, int port, int payloadSize,
-      int timeout) throws Exception {
-    try (DatagramSocket socket = new DatagramSocket()) {
-      socket.setSoTimeout(timeout);
-      byte[] data = new byte[payloadSize];
-      java.util.Arrays.fill(data, (byte) 0x42);
-      DatagramPacket packet = new DatagramPacket(data, data.length, addr,
-          port);
-      socket.send(packet);
-
-      try {
-        DatagramPacket response = new DatagramPacket(new byte[1500], 1500);
-        socket.receive(response);
-        return true;
-      } catch (java.net.SocketTimeoutException e) {
-        return false;
-      }
-    }
-  }
-}
+rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+rx.bind(("127.0.0.1", 0))
+tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+tx.setsockopt(socket.IPPROTO_IP, IP_MTU_DISCOVER, IP_PMTUDISC_DO)
+tx.connect(rx.getsockname())
+print("path MTU the kernel knows (IP_MTU):", tx.getsockopt(socket.IPPROTO_IP, IP_MTU))
+for size in (1472, 1473):
+    try:
+        tx.send(b"x" * size)
+        print(f"{size} bytes: sent")
+    except OSError as e:
+        print(f"{size} bytes: {e}")
 </code></pre>
 
 <p class="site-block-paragraph">
-Compile and run against a DNS server or any UDP responder:
+On a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0), with the loopback MTU lowered to 1500 like Ethernet:
 </p>
 
-<pre><code class="language-bash">javac MTUProbe.java
-java MTUProbe 8.8.8.8
+<pre><code class="language-bash">$ sudo ip link set dev lo mtu 1500
+$ python3 pmtu.py
+path MTU the kernel knows (IP_MTU): 1500
+1472 bytes: sent
+1473 bytes: [Errno 90] Message too long
+$ ping -c 1 -M do -s 1472 127.0.0.1
+1480 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.018 ms
+$ ping -c 1 -M do -s 1473 127.0.0.1
+PING 127.0.0.1 (127.0.0.1) 1473(1501) bytes of data.
+ping: local error: message too long, mtu=1500
 </code></pre>
 
 <p class="site-block-paragraph">
-On most commodity networks, this will discover 1472 bytes for IPv4. On IPv6 or behind certain proxies, you may see 1452 or lower. Save that number and use it as your hard cap for UDP payload size.
+1472 bytes of payload is the most that fits: 1472 + 8 (UDP) + 20 (IP) = 1500. ping -M do runs the same check from the shell (its 1472 bytes plus an 8-byte ICMP header make the 1480 it reports). The kernel learns smaller path MTUs from ICMP "Fragmentation Needed" messages (RFC 1191), so behind a filter that drops them it keeps believing the larger value.
+</p>
+
+<p class="site-block-paragraph">
+The Java probe first published here could not work: it sent junk to the DNS port of 8.8.8.8 and counted a reply as success, but a DNS server does not answer junk. Every size failed, and it reported "Path MTU: 0 bytes, safe UDP payload: -28 bytes".
 </p>
 
 <h2>Fragmentation in Action: A Loss Experiment</h2>
 
 <p class="site-block-paragraph">
-Now let us demonstrate the cost of fragmentation. I will build a server that accepts a size parameter, sends back a UDP datagram of that size, and we will measure losses at different payload sizes. We will use two languages to show the pattern is universal.
+Now let us measure the cost of fragmentation. This Python program sends N numbered datagrams of each size from one socket to another on the same machine and counts what arrives. It also reads how much memory the kernel holds for datagrams it is still reassembling (the FRAG line of /proc/net/sockstat):
 </p>
 
-<p class="site-block-paragraph">
-<strong>Java Server:</strong>
-</p>
+<pre><code class="language-python"># One-way loss of UDP datagrams by size: N numbered datagrams per size, from one socket to another on this machine.
+# Run it with the loopback MTU lowered to 1500 and tc netem dropping packets, to see what fragmentation costs.
+# Usage: python3 frag_loss.py [N] [seconds to pause after each size]
+import socket
+import sys
+import threading
+import time
 
-<pre><code class="language-java">import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetSocketAddress;
-import java.nio.ByteBuffer;
+N = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 1000
+PAUSE = float(sys.argv[2]) if len(sys.argv) &gt; 2 else 0
+SIZES = [1000, 1472, 1473, 2952, 2953, 5000, 7000, 8000]
 
-public class FragmentationTestServer {
-  public static void main(String[] args) throws Exception {
-    int port = 9999;
-    DatagramSocket socket = new DatagramSocket(new InetSocketAddress(port));
-    System.out.println("UDP Fragmentation Test Server listening on port "
-        + port);
-    System.out.println("Send a message with format: SIZE");
-    System.out.println("Example: echo 'SIZE:2000' | nc -u localhost 9999");
 
-    byte[] buffer = new byte[8192];
-    DatagramPacket request = new DatagramPacket(buffer, buffer.length);
+def frag_memory():
+    """Memory the kernel holds for datagrams it is still reassembling (/proc/net/sockstat, FRAG line)."""
+    for line in open("/proc/net/sockstat"):
+        if line.startswith("FRAG:"):
+            return int(line.split()[4])
+    return 0
 
-    while (true) {
-      socket.receive(request);
-      String msg = new String(request.getData(), 0, request.getLength())
-          .trim();
 
-      try {
-        int size = Integer.parseInt(msg.replace("SIZE:", ""));
-        size = Math.min(size, 65507); // 65535 - 28 for headers
+rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+rx.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 &lt;&lt; 20)
+rx.bind(("127.0.0.1", 0))
+tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
-        byte[] response = new byte[size];
-        ByteBuffer bb = ByteBuffer.wrap(response);
-        bb.putLong(System.nanoTime());
-        for (int i = 8; i < response.length; i++) {
-          response[i] = (byte) ((i + 1) % 256);
-        }
+print(f"{'payload':&gt;7} {'fragments':&gt;9} {'sent':&gt;5} {'received':&gt;8} {'lost':&gt;6} {'reassembly memory':&gt;18}")
+for size in SIZES:
+    fragments = -(-(size + 8) // 1480)  # 1480 bytes of IP payload per fragment at a 1500-byte MTU
+    got = set()
 
-        DatagramPacket reply = new DatagramPacket(response, response.length,
-            request.getSocketAddress());
-        socket.send(reply);
+    def receive():
+        rx.settimeout(1.0)
+        try:
+            while True:
+                data = rx.recv(65535)
+                if len(data) == size:
+                    got.add(int.from_bytes(data[:4], "big"))
+        except socket.timeout:
+            pass
 
-        System.out.printf(
-            "Sent %d bytes to %s (fragments: %d)\n",
-            size, request.getAddress().getHostAddress(),
-            (size + 1471) / 1472);
-      } catch (NumberFormatException e) {
-        System.out.println("Invalid format: " + msg);
-      }
-    }
-  }
-}
+    t = threading.Thread(target=receive)
+    t.start()
+    for i in range(N):
+        tx.sendto(i.to_bytes(4, "big") + b"x" * (size - 4), rx.getsockname())
+        time.sleep(0.0002)
+    t.join()
+    lost = N - len(got)
+    print(f"{size:7} {fragments:9} {N:5} {len(got):8} {100 * lost / N:5.1f}% {frag_memory():&gt;12} bytes")
+    time.sleep(PAUSE)
 </code></pre>
 
 <p class="site-block-paragraph">
-<strong>Java Client:</strong>
+On the default loopback nothing is fragmented: Linux gives lo an MTU of 65536. So we lowered it to 1500 as above. With no loss, all 1000 datagrams of every size arrived, even at 8000 bytes in six fragments. Then tc netem dropped 1% of packets at random:
 </p>
 
-<pre><code class="language-java">import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
-
-public class FragmentationTestClient {
-  public static void main(String[] args) throws Exception {
-    String host = args.length > 0 ? args[0] : "127.0.0.1";
-    int port = 9999;
-    int trials = 5;
-
-    System.out.println("Testing UDP fragmentation to " + host + ":" + port);
-    System.out.println("Size\tFragments\tRecv\tLoss%");
-
-    for (int size = 100; size <= 8000; size += 500) {
-      int received = 0;
-      for (int trial = 0; trial < trials; trial++) {
-        if (sendAndWait(host, port, size)) {
-          received++;
-        }
-      }
-
-      int fragments = (size + 1471) / 1472;
-      double loss = 100.0 * (trials - received) / trials;
-
-      System.out.printf("%d\t%d\t\t%d\t%.0f%%\n", size, fragments, received,
-          loss);
-
-      try {
-        Thread.sleep(100);
-      } catch (InterruptedException e) {
-      }
-    }
-  }
-
-  static boolean sendAndWait(String host, int port, int size)
-      throws Exception {
-    try (DatagramSocket socket = new DatagramSocket()) {
-      socket.setSoTimeout(1000);
-      InetAddress addr = InetAddress.getByName(host);
-
-      byte[] request = ("SIZE:" + size).getBytes();
-      socket.send(new DatagramPacket(request, request.length, addr, port));
-
-      byte[] response = new byte[size];
-      try {
-        socket.receive(new DatagramPacket(response, response.length));
-        return true;
-      } catch (java.net.SocketTimeoutException e) {
-        return false;
-      }
-    }
-  }
-}
+<pre><code class="language-bash">$ sudo tc qdisc add dev lo root netem loss 1%
+$ python3 frag_loss.py 1000 31
+payload fragments  sent received   lost  reassembly memory
+   1000         1  1000      995   0.5%            0 bytes
+   1472         1  1000      987   1.3%            0 bytes
+   1473         2  1000      990   1.0%        18320 bytes
+   2952         2  1000      980   2.0%        50080 bytes
+   2953         3  1000      971   2.9%       112936 bytes
+   5000         4  1000      957   4.3%       272792 bytes
+   7000         5  1000      944   5.6%       527296 bytes
+   8000         6  1000      939   6.1%       665768 bytes
 </code></pre>
 
 <p class="site-block-paragraph">
-In another terminal, start the server:
+Each fragment is a packet netem can drop, and losing any one loses the datagram: about 1% more loss per fragment, to 6.1% at six (5.0% in a second run, on a runner with an AMD CPU instead of Intel). For a small loss rate p and k fragments that is close to k times p; the exact figure is 1 - (1 - p)<sup>k</sup>, which at 10% loss predicts 19% for two fragments and 47% for six. With 300 datagrams per size we measured 20% and 47% (16 to 23% and 50% in the second run):
 </p>
 
-<pre><code class="language-bash">javac FragmentationTestServer.java FragmentationTestClient.java
-java FragmentationTestServer
+<pre><code class="language-bash">$ sudo tc qdisc change dev lo root netem loss 10%
+$ python3 frag_loss.py 300 31
+payload fragments  sent received   lost  reassembly memory
+   1000         1   300      265  11.7%            0 bytes
+   1472         1   300      278   7.3%            0 bytes
+   1473         2   300      239  20.3%       102960 bytes
+   2952         2   300      240  20.0%       147736 bytes
+   2953         3   300      223  25.7%       278824 bytes
+   5000         4   300      197  34.3%       618616 bytes
+   7000         5   300      200  33.3%       893216 bytes
+   8000         6   300      159  47.0%      1444136 bytes
 </code></pre>
 
 <p class="site-block-paragraph">
-Then run the client (on the same machine, so no real loss):
+The 31-second pause after each size in those runs matters. When a fragment is lost, the kernel keeps the others in reassembly memory until net.ipv4.ipfrag_time runs out, and that memory is capped by net.ipv4.ipfrag_high_thresh (ip-sysctl in the kernel documentation). The same 10% loss, 3000 datagrams per size, no pause:
 </p>
 
-<pre><code class="language-bash">java FragmentationTestClient localhost
+<pre><code class="language-bash">$ sysctl net.ipv4.ipfrag_time net.ipv4.ipfrag_high_thresh net.ipv4.ipfrag_low_thresh
+net.ipv4.ipfrag_time = 30
+net.ipv4.ipfrag_high_thresh = 4194304
+net.ipv4.ipfrag_low_thresh = 3145728
+$ python3 frag_loss.py 3000
+payload fragments  sent received   lost  reassembly memory
+   1000         1  3000     2695  10.2%            0 bytes
+   1472         1  3000     2673  10.9%            0 bytes
+   1473         2  3000     2459  18.0%       914584 bytes
+   2952         2  3000     2405  19.8%      2314320 bytes
+   2953         3  3000     1279  57.4%      4194592 bytes
+   5000         4  3000        0 100.0%      4194592 bytes
+   7000         5  3000        0 100.0%      4194592 bytes
+   8000         6  3000        0 100.0%      4194592 bytes
+$ nstat -az IpReasmReqds IpReasmOKs IpReasmFails IpReasmTimeout
+#kernel
+IpReasmTimeout                  753                0.0
+IpReasmReqds                    109028             0.0
+IpReasmOKs                      19183              0.0
+IpReasmFails                    44432              0.0
 </code></pre>
 
 <p class="site-block-paragraph">
-On a LAN without packet loss, all messages succeed. But introduce artificial packet loss (using `tc` on Linux) or run this over a real network, and you will see the loss rate rise sharply once you exceed one MTU. Here is the equivalent in Go:
+Reassembly memory reached its 4194304-byte cap during the 2953-byte test (in both runs), and from then on the kernel had no room for new fragments: every 5000, 7000 and 8000-byte datagram was lost, though netem dropped only 10% of packets. In an earlier run without pauses, 1% loss was enough: after one pass of 3000 datagrams per size, the next pass lost 100% of every fragmented size. A link that loses a little, under steady traffic of fragmented datagrams, can end up losing all of them.
 </p>
 
-<pre><code class="language-go">package main
-
-import (
-	"fmt"
-	"net"
-	"os"
-	"strconv"
-	"time"
-)
-
-func main() {
-	host := "127.0.0.1"
-	if len(os.Args) > 1 {
-		host = os.Args[1]
-	}
-	port := 9999
-
-	fmt.Printf("Testing UDP fragmentation to %s:%d\n", host, port)
-	fmt.Println("Size\tFragments\tRecv\tLoss%%")
-
-	for size := 100; size <= 8000; size += 500 {
-		received := 0
-		trials := 5
-
-		for trial := 0; trial < trials; trial++ {
-			if sendAndWait(host, port, size) {
-				received++
-			}
-		}
-
-		fragments := (size + 1471) / 1472
-		loss := 100.0 * float64(trials-received) / float64(trials)
-
-		fmt.Printf("%d\t%d\t\t%d\t%.0f%%\n", size, fragments, received, loss)
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
-func sendAndWait(host string, port int, size int) bool {
-	addr := net.UDPAddr{
-		Port: port,
-		IP:   net.ParseIP(host),
-	}
-
-	conn, err := net.DialUDP("udp", nil, &addr)
-	if err != nil {
-		return false
-	}
-	defer conn.Close()
-
-	conn.SetReadDeadline(time.Now().Add(1 * time.Second))
-
-	request := fmt.Sprintf("SIZE:%d", size)
-	_, err = conn.Write([]byte(request))
-	if err != nil {
-		return false
-	}
-
-	response := make([]byte, size)
-	_, err = conn.Read(response)
-	if err != nil {
-		return false
-	}
-
-	return true
-}
-</code></pre>
-
 <p class="site-block-paragraph">
-Compile and run the Go version:
-</p>
-
-<pre><code class="language-bash">go run main.go localhost
-</code></pre>
-
-<p class="site-block-paragraph">
-Both behave identically. On a clean link, both see 0% loss even at 8KB. But watch what happens if you simulate packet loss. On Linux:
-</p>
-
-<pre><code class="language-bash">sudo tc qdisc add dev lo root netem loss 1%
-</code></pre>
-
-<p class="site-block-paragraph">
-Now rerun the client. A 1% per-packet loss rate becomes devastating for fragmented datagrams. A single 5000-byte message fragments into 4 packets. The probability all 4 arrive is 0.99^4 = 0.96, so you lose 4% of 5000-byte messages. At 7000 bytes (5 fragments), you drop 5% of messages. This is not linear; it is exponential against fragment count.
+The version first published here measured this with a Java client and server and a Go client. The Go client did not compile ("strconv" imported and not used). The Java pair ran, but on the default loopback, where nothing is fragmented, and with 5 tries per size: with 1% netem loss its results were 0% or 20% per size at random. Its arithmetic (0.99<sup>4</sup> = 0.96) was right, but the growth is not exponential: for small loss rates it is close to linear in the number of fragments.
 </p>
 
 <p class="site-block-paragraph">
@@ -383,6 +265,7 @@ Clean up the test:
 </p>
 
 <pre><code class="language-bash">sudo tc qdisc del dev lo root
+sudo ip link set dev lo mtu 65536
 </code></pre>
 
 <h2>Safe Limits and Best Practices</h2>
@@ -402,7 +285,7 @@ You have three options:
 </thead>
 <tbody>
 <tr>
-<td>Conservative (DNS, NTP)</td>
+<td>Conservative (classic DNS)</td>
 <td>512 bytes</td>
 <td>None (fits in ~1 packet)</td>
 <td>Safe on any network; limits throughput</td>
@@ -411,7 +294,7 @@ You have three options:
 <td>Standard Ethernet</td>
 <td>1472 bytes</td>
 <td>Single packet on local MTU 1500</td>
-<td>Works on most LANs; fragmented over internet</td>
+<td>Works on most LANs; fragmented on paths with a smaller MTU (tunnels, VPNs)</td>
 </tr>
 <tr>
 <td>Probe and adapt</td>
@@ -419,7 +302,6 @@ You have three options:
 <td>None on that path</td>
 <td>Best throughput; requires PMTUD or manual discovery</td>
 </tr>
-</tbody>
 </tbody>
 </table>
 
@@ -491,7 +373,7 @@ public class ReliableUDPMessage {
   }
 
   static MessageChunk decodeChunk(byte[] packet, int len) throws Exception {
-    if (len < HEADER_SIZE) {
+    if (len &lt; HEADER_SIZE) {
       throw new Exception("Packet too small");
     }
 
@@ -510,9 +392,9 @@ public class ReliableUDPMessage {
     bb.get(payload);
 
     MessageChunk chunk = new MessageChunk();
-    chunk.messageId = messageId & 0xFFFF;
-    chunk.chunkIndex = chunkIndex & 0xFFFF;
-    chunk.totalChunks = totalChunks & 0xFFFF;
+    chunk.messageId = messageId &amp; 0xFFFF;
+    chunk.chunkIndex = chunkIndex &amp; 0xFFFF;
+    chunk.totalChunks = totalChunks &amp; 0xFFFF;
     chunk.payload = payload;
     return chunk;
   }
@@ -549,7 +431,7 @@ public class ReliableUDPMessage {
       System.out.printf("Sending message %d (%d bytes in %d chunks)\n",
           messageId, message.length, totalChunks);
 
-      for (int chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      for (int chunkIndex = 0; chunkIndex &lt; totalChunks; chunkIndex++) {
         int offset = chunkIndex * MAX_CHUNK_PAYLOAD;
         int len = Math.min(MAX_CHUNK_PAYLOAD, message.length - offset);
         byte[] payload = new byte[len];
@@ -572,7 +454,7 @@ public class ReliableUDPMessage {
 
   static class Receiver {
     DatagramSocket socket;
-    Map<Integer, ReassemblyBuffer> buffers = new HashMap<>();
+    Map&lt;Integer, ReassemblyBuffer&gt; buffers = new HashMap&lt;&gt;();
 
     Receiver(int port) throws Exception {
       this.socket = new DatagramSocket(port);
@@ -590,7 +472,7 @@ public class ReliableUDPMessage {
               packet.getLength());
 
           ReassemblyBuffer rb = buffers.computeIfAbsent(chunk.messageId,
-              id -> new ReassemblyBuffer(chunk.totalChunks));
+              id -&gt; new ReassemblyBuffer(chunk.totalChunks));
 
           if (rb.add(chunk.chunkIndex, chunk.payload)) {
             System.out.printf(
@@ -633,7 +515,7 @@ public class ReliableUDPMessage {
 
       // Test with a message larger than one MTU
       byte[] testMessage = new byte[5000];
-      for (int i = 0; i < testMessage.length; i++) {
+      for (int i = 0; i &lt; testMessage.length; i++) {
         testMessage[i] = (byte) ('A' + (i % 26));
       }
 
@@ -660,34 +542,59 @@ And send a message from another:
 </code></pre>
 
 <p class="site-block-paragraph">
-This approach guarantees delivery of large messages because you control retransmission. If you know a chunk is missing, you can ask the sender to resend only that chunk, not the entire message. This is closer to how real protocols like QUIC handle it.
+On our runner, the client printed the first five lines below and the server the rest:
+</p>
+
+<pre><code class="language-bash">Sending message 1 (5000 bytes in 4 chunks)
+  Chunk 1/4 sent (1410 bytes)
+  Chunk 2/4 sent (1410 bytes)
+  Chunk 3/4 sent (1410 bytes)
+  Chunk 4/4 sent (810 bytes)
+Reliable UDP server on port 9998
+Message 1 chunk 1/4 received
+Message 1 chunk 2/4 received
+Message 1 chunk 3/4 received
+Message 1 complete (4 chunks received)
+Received message: ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUV
+</code></pre>
+
+<p class="site-block-paragraph">
+Each chunk is up to 1400 bytes of message plus a 10-byte header, so it fits in one packet at a 1500-byte MTU. But this does not guarantee delivery: nothing in it resends a lost chunk, so a message missing a chunk never completes, and its partial buffer stays in the receiver's map. The first version of this article said it guarantees delivery. To get that, acknowledge chunks and resend the missing ones. (That version's page also dropped &lt;Integer, ReassemblyBuffer&gt; from the buffers line in its display; the code above is what we ran.)
 </p>
 
 <h2>Observing Fragmentation with tcpdump</h2>
 
 <p class="site-block-paragraph">
-To see fragmentation in action, run tcpdump while sending large datagrams. On Linux:
+To see fragmentation in action, run tcpdump while sending a large datagram. Here is one 5000-byte datagram to port 9997, with the loopback MTU at 1500:
 </p>
 
-<pre><code class="language-bash">sudo tcpdump -i lo -n 'udp port 9998' -X
+<pre><code class="language-bash">$ sudo tcpdump -i lo -n -v 'udp port 9997 or (ip[6:2] &amp; 0x1fff != 0)'
+11:09:00.338379 IP (tos 0x0, ttl 64, id 58372, offset 0, flags [+], proto UDP (17), length 1500)
+    127.0.0.1.58094 &gt; 127.0.0.1.9997: UDP, length 5000
+11:09:00.338400 IP (tos 0x0, ttl 64, id 58372, offset 1480, flags [+], proto UDP (17), length 1500)
+    127.0.0.1 &gt; 127.0.0.1: ip-proto-17
+11:09:00.338401 IP (tos 0x0, ttl 64, id 58372, offset 2960, flags [+], proto UDP (17), length 1500)
+    127.0.0.1 &gt; 127.0.0.1: ip-proto-17
+11:09:00.338402 IP (tos 0x0, ttl 64, id 58372, offset 4440, flags [none], proto UDP (17), length 588)
+    127.0.0.1 &gt; 127.0.0.1: ip-proto-17
 </code></pre>
 
 <p class="site-block-paragraph">
-Then send a 5000-byte message. You will see multiple IP packets, each with the same source/destination but different fragment offsets in the IP header. The More Fragments (MF) bit is set on all but the last, and the Fragment Offset field shows where each piece belongs in the original 5000-byte message.
+Four IP packets with the same id (58372). The offsets, 0, 1480, 2960 and 4440, count bytes of IP payload, 1480 per full fragment; in the header they are stored in units of 8 bytes (RFC 791). flags [+] is More Fragments, set on all but the last. 5008 bytes of UDP (5000 plus the 8-byte header) took 1480 times 3 plus 568, which is why frag_loss.py counts fragments as (size + 8) / 1480, rounded up. Only the first fragment carries the UDP header, so a filter on the port alone shows only the first; the second half of the filter matches the rest by their nonzero offset. The first version of this article ran tcpdump on port 9998, where the chunked messages above travel, and those 1410-byte chunks are never fragmented.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-<strong>Assuming IPv6 helps:</strong> IPv6 has a minimum MTU of 1280 bytes. That is worse, not better, in many scenarios. The effective payload is 1252 bytes (1280 - 20 for IPv6 header - 8 for UDP).
+<strong>Assuming IPv6 helps:</strong> IPv6 has a minimum MTU of 1280 bytes. That is worse, not better, in many scenarios. The effective payload is 1232 bytes (1280 - 40 for the IPv6 header - 8 for UDP): the IPv6 header is 20 bytes longer than IPv4's (RFC 8200).
 </p>
 
 <p class="site-block-paragraph">
-<strong>Ignoring the operating system send buffer:</strong> Many OSes apply a hard limit to UDP sends. On Linux, it is often 128 KB by default, but you can hit practical limits much sooner if fragmentation causes queueing. Check your SO_SNDBUF and SO_RCVBUF settings.
+<strong>Ignoring the operating system send buffer:</strong> On Linux the default send buffer is net.core.wmem_default, 212992 bytes on our runner. Check your SO_SNDBUF and SO_RCVBUF settings; the receive side is covered in <a href="/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html">UDP receive buffer overflow</a>.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Testing only on localhost:</strong> Localhost does not fragment. It is a virtual interface. Always test over a real network or use a network simulator. The code examples above work on localhost, but real losses only show up under real conditions.
+<strong>Testing only on localhost:</strong> Loopback does not fragment by default, because Linux gives lo an MTU of 65536. Lower it (sudo ip link set dev lo mtu 1500) and add tc netem for loss, as above, or test over a real network.
 </p>
 
 <p class="site-block-paragraph">
@@ -699,13 +606,13 @@ Then send a 5000-byte message. You will see multiple IP packets, each with the s
 <h3>What is the actual maximum UDP datagram size?</h3>
 
 <p class="site-block-paragraph">
-Theoretically 65,535 bytes (the UDP length field is 16 bits). Practically, 1472 bytes on most Ethernet links without fragmentation, and often lower on paths with tunnels or wireless. Anything beyond the path MTU minus 28 bytes (IP + UDP headers) will be fragmented. If any fragment is lost, the entire datagram is discarded.
+65,507 bytes of payload over IPv4: 65,535, the most IPv4's 16-bit total length allows, minus 20 bytes of IP header and 8 of UDP header. Practically, 1472 bytes on most Ethernet links without fragmentation, and often lower on paths with tunnels or wireless. Anything beyond the path MTU minus 28 bytes (IP + UDP headers) will be fragmented. If any fragment is lost, the entire datagram is discarded.
 </p>
 
 <h3>Does TCP avoid this problem?</h3>
 
 <p class="site-block-paragraph">
-TCP uses stream segmentation, not fragmentation. The sender controls segment size (the MSS, Maximum Segment Size, negotiated during handshake). Both sides agree not to fragment. TCP also implements retransmission, so if one segment is lost, only that segment is resent, not the entire stream. UDP has neither luxury.
+TCP uses stream segmentation, not fragmentation. The sender controls segment size (the MSS, Maximum Segment Size, which each side announces in the handshake), so segments fit the path without fragmentation. TCP also implements retransmission, so if one segment is lost, only that segment is resent, not the entire stream. UDP has neither luxury.
 </p>
 
 <h3>Is application-level fragmentation worth it?</h3>
@@ -717,21 +624,24 @@ Only if you need it. If your average message fits in 512 bytes, do not add it. I
 <h3>What if I set DF on all outgoing packets?</h3>
 
 <p class="site-block-paragraph">
-Good idea. Setting the Do-Not-Fragment bit forces the kernel to return an error rather than fragment silently. You can then catch that error and reduce the message size. In Java, this is not directly exposed in the DatagramSocket API, but you can do it via raw sockets or JNI. In Go, it is available as syscall options.
+Good idea. On Linux, IP_MTU_DISCOVER set to IP_PMTUDISC_DO sets the Don't Fragment bit on every datagram, and the kernel rejects a datagram bigger than the path MTU it knows with EMSGSIZE instead of fragmenting it. pmtu.py above got "[Errno 90] Message too long" for 1473 bytes. You can then catch that error and reduce the message size.
 </p>
 
 <h3>How do I measure packet loss in my UDP application?</h3>
 
 <p class="site-block-paragraph">
-Sequence numbers. Include a sequence number in every packet, and on the receive side, check for gaps. If you sent packets 1 through 100 and only received 1 through 95 and 97 through 100, you know packet 96 was lost. Log it, alert on it, or trigger a resend request. This is standard practice in real-time protocols.
+Sequence numbers. Include a sequence number in every packet, and on the receive side, check for gaps. If you sent packets 1 through 100 and only received 1 through 95 and 97 through 100, you know packet 96 was lost. Log it, alert on it, or trigger a resend request. On Linux you can also ask the kernel how many datagrams your socket dropped, as shown in <a href="/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html">UDP receive buffer overflow</a>.
 </p>
 
 <h3>Why does localhost not fragment?</h3>
 
 <p class="site-block-paragraph">
-The loopback device (lo) does not have a real MTU constraint. The kernel copies data directly into the receiver's buffer without going through a network interface. So fragmentation never happens. Always test UDP size limits on a real interface or use a network simulator like `netem`.
+Because Linux gives the loopback interface (lo) an MTU of 65536 (ip link show lo on our runner), so a datagram of up to 65,507 bytes fits in one packet. Lower it (sudo ip link set dev lo mtu 1500) and loopback fragments like Ethernet; add tc netem for loss. Both are what the tests above do.
 </p>
 
+<h2>Sources</h2>
+<p class="site-block-paragraph">The measurements above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, kernel 7.0, Python 3.12.3, Java 25); the commands are shown with each result. The behavior they show is documented here:</p>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc768">RFC 768: User Datagram Protocol</a>: the length field counts the header</li><li><a href="https://www.rfc-editor.org/rfc/rfc791">RFC 791: Internet Protocol</a>: total length, and fragment offsets in units of 8 bytes</li><li><a href="https://www.rfc-editor.org/rfc/rfc8200">RFC 8200: IPv6 Specification</a>: 1280-byte minimum MTU; header 20 bytes longer than IPv4's</li><li><a href="https://www.rfc-editor.org/rfc/rfc8085">RFC 8085: UDP Usage Guidelines</a>: fragmentation should be avoided</li><li><a href="https://www.rfc-editor.org/rfc/rfc8900">RFC 8900: IP Fragmentation Considered Fragile</a></li><li><a href="https://man7.org/linux/man-pages/man2/IP_MTU_DISCOVER.2const.html">IP_MTU_DISCOVER(2const), Linux manual page</a>: IP_PMTUDISC_DO and EMSGSIZE</li><li><a href="https://docs.kernel.org/networking/ip-sysctl.html">Linux kernel documentation: IP sysctl</a>: ipfrag_high_thresh and ipfrag_time</li><li><a href="https://man7.org/linux/man-pages/man8/tc-netem.8.html">tc-netem(8), Linux manual page</a>: random packet loss</li><li><a href="https://www.rfc-editor.org/rfc/rfc6891">RFC 6891: EDNS(0)</a>: DNS over UDP limited to 512 bytes without it</li></ul>
 </article>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/tcp-udp-socket.html">Tcp udp socket</a></li><li><a href="/category/not-only-http/">Not only http</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>

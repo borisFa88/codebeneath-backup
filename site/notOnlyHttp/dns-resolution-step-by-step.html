@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="How DNS Resolution Works, Step by Step With dig | Code Beneath" />
 <meta name="twitter:description" content="How DNS resolution works step by step with dig: trace queries from root nameservers to authoritative answers in real time" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How DNS Resolution Works, Step by Step With dig", "name": "How DNS Resolution Works, Step by Step With dig", "description": "How DNS resolution works step by step with dig: trace queries from root nameservers to authoritative answers in real time", "url": "https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html", "inLanguage": "en-US", "dateModified": "2026-09-28", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How DNS Resolution Works, Step by Step With dig", "name": "How DNS Resolution Works, Step by Step With dig", "description": "How DNS resolution works step by step with dig: trace queries from root nameservers to authoritative answers in real time", "url": "https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "How DNS Resolution Works, Step by Step With dig", "item": "https://codebeneath.com/notOnlyHttp/dns-resolution-step-by-step.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -46,10 +46,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
 <h1 class="site-block-post-title">How DNS Resolution Works, Step by Step With dig</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-09-28">September 28, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> resolving example.com on November 30, 2026 took three steps after the root list: a root server named the 13 .com servers, a .com server named example.com's two Cloudflare name servers, and one of those answered with two A records (104.20.23.154 and 172.66.147.243, TTL 300 seconds). Each step took 14 to 65 ms from our test machines. A recursive resolver such as 8.8.8.8 does this walk for you and caches every step; asked directly, 8.8.8.8 and 1.1.1.1 answered in 12 to 36 ms.</p>
 <p class="site-block-paragraph">
-Most web requests start with a name lookup. Your browser sends a query to a recursive resolver (usually your ISP), which then chases a chain of authority: root nameserver, top-level domain (TLD) server, and finally the authoritative nameserver. Understanding how DNS resolution works step by step is essential if you debug network issues, build a service mesh, or simply want to know what happens before that HTTP request leaves your machine. This article walks through a real lookup using dig, then shows you how to write a minimal Go resolver that speaks DNS over UDP directly.
+Most web requests start with a name lookup. Your browser sends a query to a recursive resolver (usually your ISP), which then chases a chain of authority: root nameserver, top-level domain (TLD) server, and finally the authoritative nameserver. Understanding how DNS resolution works step by step is essential if you debug network issues, build a service mesh, or simply want to know what happens before that HTTP request leaves your machine. This article walks through a real lookup using dig, then shows you how to write a minimal Go resolver that speaks DNS over UDP directly. It is part of our <a href="/category/not-only-http/">sockets and file transfer articles</a>.
 </p>
 
 <h2>The Four Types of DNS Servers</h2>
@@ -60,7 +61,7 @@ DNS has a recursive, distributed architecture. When you type a domain into your 
 
 <ol>
 <li><strong>Recursive resolver:</strong> Your ISP or a public service (8.8.8.8, 1.1.1.1) that you query first. It does the work of chasing down the answer.</li>
-<li><strong>Root nameserver:</strong> Tells the resolver which TLD server to contact. There are 13 root servers globally, identified by letters A through M.</li>
+<li><strong>Root nameserver:</strong> Tells the resolver which TLD server to contact. There are 13 root server names, a.root-servers.net to m.root-servers.net (IANA keeps the list).</li>
 <li><strong>TLD nameserver:</strong> Handles all domains under a suffix (.com, .org, .net, etc.). Tells the resolver which authoritative server holds the actual record.</li>
 <li><strong>Authoritative nameserver:</strong> The server operated by (or on behalf of) the domain owner. It has the actual DNS records for that domain.</li>
 </ol>
@@ -72,83 +73,96 @@ Most end-users never interact directly with root or TLD servers. Your resolver d
 <h2>A Real Lookup With dig +trace</h2>
 
 <p class="site-block-paragraph">
-Let's trace a lookup for example.com:
+Let's trace a lookup for example.com, a name reserved for documentation (IANA). +nodnssec leaves out the DNSSEC records, which would add a DS and an RRSIG record to most steps:
 </p>
 
-<pre><code class="language-bash">dig +trace example.com</code></pre>
+<pre><code class="language-bash">dig +trace +nodnssec example.com
+</code></pre>
 
 <p class="site-block-paragraph">
-Output (annotated):
+The output on a GitHub Actions Linux runner (Ubuntu 24.04, DiG 9.18.39):
 </p>
 
-<pre><code class="language-bash">; &lt;&lt;&gt;&gt; DiG 9.16.1-Ubuntu &lt;&lt;&gt;&gt; +trace example.com
+<pre><code class="language-bash">
+; &lt;&lt;&gt;&gt; DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu &lt;&lt;&gt;&gt; +trace +nodnssec example.com
 ;; global options: +cmd
-.                       518400  IN  NS  a.root-servers.net.
-.                       518400  IN  NS  b.root-servers.net.
-.                       518400  IN  NS  c.root-servers.net.
-.                       518400  IN  NS  d.root-servers.net.
-.                       518400  IN  NS  e.root-servers.net.
-.                       518400  IN  NS  f.root-servers.net.
-.                       518400  IN  NS  g.root-servers.net.
-.                       518400  IN  NS  h.root-servers.net.
-.                       518400  IN  NS  i.root-servers.net.
-.                       518400  IN  NS  j.root-servers.net.
-.                       518400  IN  NS  k.root-servers.net.
-.                       518400  IN  NS  l.root-servers.net.
-.                       518400  IN  NS  m.root-servers.net.
+.			682	IN	NS	m.root-servers.net.
+.			682	IN	NS	b.root-servers.net.
+.			682	IN	NS	h.root-servers.net.
+.			682	IN	NS	e.root-servers.net.
+.			682	IN	NS	f.root-servers.net.
+.			682	IN	NS	c.root-servers.net.
+.			682	IN	NS	g.root-servers.net.
+.			682	IN	NS	l.root-servers.net.
+.			682	IN	NS	a.root-servers.net.
+.			682	IN	NS	i.root-servers.net.
+.			682	IN	NS	k.root-servers.net.
+.			682	IN	NS	j.root-servers.net.
+.			682	IN	NS	d.root-servers.net.
+;; Received 811 bytes from 127.0.0.53#53(127.0.0.53) in 1 ms
 
-; STEP 1: Query a root server (dig picks one, usually a.root-servers.net)
-com.                    172800  IN  NS  a.gtld-servers.net.
-com.                    172800  IN  NS  b.gtld-servers.net.
-com.                    172800  IN  NS  c.gtld-servers.net.
-com.                    172800  IN  NS  d.gtld-servers.net.
-com.                    172800  IN  NS  e.gtld-servers.net.
-com.                    172800  IN  NS  f.gtld-servers.net.
-com.                    172800  IN  NS  g.gtld-servers.net.
-com.                    172800  IN  NS  h.gtld-servers.net.
-com.                    172800  IN  NS  i.gtld-servers.net.
-com.                    172800  IN  NS  j.gtld-servers.net.
-com.                    172800  IN  NS  k.gtld-servers.net.
-com.                    172800  IN  NS  l.gtld-servers.net.
-com.                    172800  IN  NS  m.gtld-servers.net.
+;; UDP setup with 2001:500:2::c#53(2001:500:2::c) for example.com failed: network unreachable.
+;; no servers could be reached
+;; UDP setup with 2001:500:2::c#53(2001:500:2::c) for example.com failed: network unreachable.
+;; no servers could be reached
+;; UDP setup with 2001:500:2::c#53(2001:500:2::c) for example.com failed: network unreachable.
+com.			172800	IN	NS	a.gtld-servers.net.
+com.			172800	IN	NS	b.gtld-servers.net.
+com.			172800	IN	NS	c.gtld-servers.net.
+com.			172800	IN	NS	d.gtld-servers.net.
+com.			172800	IN	NS	e.gtld-servers.net.
+com.			172800	IN	NS	f.gtld-servers.net.
+com.			172800	IN	NS	g.gtld-servers.net.
+com.			172800	IN	NS	h.gtld-servers.net.
+com.			172800	IN	NS	i.gtld-servers.net.
+com.			172800	IN	NS	j.gtld-servers.net.
+com.			172800	IN	NS	k.gtld-servers.net.
+com.			172800	IN	NS	l.gtld-servers.net.
+com.			172800	IN	NS	m.gtld-servers.net.
+;; Received 836 bytes from 192.5.5.241#53(f.root-servers.net) in 16 ms
 
-; STEP 2: Query a .com TLD server (dig picks one, usually a.gtld-servers.net)
-example.com.            172800  IN  NS  a.iana-servers.net.
-example.com.            172800  IN  NS  b.iana-servers.net.
+example.com.		172800	IN	NS	hera.ns.cloudflare.com.
+example.com.		172800	IN	NS	elliott.ns.cloudflare.com.
+;; Received 359 bytes from 192.26.92.30#53(c.gtld-servers.net) in 31 ms
 
-; STEP 3: Query the authoritative server (a.iana-servers.net or b.iana-servers.net)
-example.com.            3600    IN  A   93.184.216.34
-
-; ANSWER: The final A record is here
-;; Query time: 42 msec
-;; SERVER: 199.43.135.53#53(199.43.135.53)
-;; WHEN: Mon Jan 15 10:30:45 UTC 2024
-;; MSG SIZE rcvd: 1256</code></pre>
+;; UDP setup with 2803:f800:50::6ca2:c0a2#53(2803:f800:50::6ca2:c0a2) for example.com failed: network unreachable.
+;; UDP setup with 2a06:98c1:50::ac40:20a2#53(2a06:98c1:50::ac40:20a2) for example.com failed: network unreachable.
+;; UDP setup with 2803:f800:50::6ca2:c3e4#53(2803:f800:50::6ca2:c3e4) for example.com failed: network unreachable.
+;; UDP setup with 2a06:98c1:50::ac40:23e4#53(2a06:98c1:50::ac40:23e4) for example.com failed: network unreachable.
+;; UDP setup with 2606:4700:50::adf5:3aa2#53(2606:4700:50::adf5:3aa2) for example.com failed: network unreachable.
+example.com.		300	IN	A	172.66.147.243
+example.com.		300	IN	A	104.20.23.154
+;; Received 72 bytes from 108.162.192.162#53(hera.ns.cloudflare.com) in 17 ms
+</code></pre>
 
 <p class="site-block-paragraph">
 Breaking this down:
 </p>
 
 <ul>
-<li><strong>First block:</strong> Root nameservers (the starting point). Your recursive resolver already knows these from its local configuration.</li>
-<li><strong>Second block:</strong> After querying a root server, it responds with the .com TLD nameservers.</li>
-<li><strong>Third block:</strong> After querying a .com TLD server, it responds with the authoritative nameservers for example.com.</li>
-<li><strong>Fourth block:</strong> The final answer: example.com has an A record pointing to 93.184.216.34.</li>
+<li><strong>First block:</strong> the 13 root name servers, which dig gets from your configured resolver (here systemd-resolved's stub at 127.0.0.53).</li>
+<li><strong>Second block:</strong> a root server (f.root-servers.net) answered with the 13 .com servers: a referral, not an answer.</li>
+<li><strong>Third block:</strong> a .com server (c.gtld-servers.net) answered with example.com's two name servers, hera.ns.cloudflare.com and elliott.ns.cloudflare.com.</li>
+<li><strong>Fourth block:</strong> hera.ns.cloudflare.com answered with two A records, 172.66.147.243 and 104.20.23.154.</li>
 </ul>
 
 <p class="site-block-paragraph">
-Notice the TTL (time-to-live) values: 518400 for root (6 days), 172800 for TLD (2 days), 3600 for the A record (1 hour). Each record can be cached independently. Your resolver caches answers to avoid repeating the full chain on the next lookup.
+The "UDP setup ... network unreachable" lines are dig trying the servers' IPv6 addresses on a runner without an IPv6 route; it falls back to IPv4. Notice the TTL (time-to-live) values: 172800 seconds (2 days) on the .com and example.com delegations, 300 seconds (5 minutes) on the A records. The root list came from the local resolver's cache, so its TTL (682 here) is what was left of it. Each record can be cached independently. Your resolver caches answers to avoid repeating the full chain on the next lookup.
+</p>
+
+<p class="site-block-paragraph">
+The trace first published here did not match a real run: it showed example.com at 93.184.216.34, served by a.iana-servers.net and b.iana-servers.net, with a date in January 2024. On November 30, 2026, two runs got the Cloudflare servers and addresses above.
 </p>
 
 <h2>How the Query Protocol Works</h2>
 
 <p class="site-block-paragraph">
-DNS queries happen over <a href="/notOnlyHttp/tcp-udp-socket.html">UDP port 53</a> (or TCP 53 for large responses). The protocol is simple binary format defined in RFC 1035. A typical query includes:
+DNS queries happen over <a href="/notOnlyHttp/tcp-udp-socket.html">UDP port 53</a> (or TCP 53 when an answer does not fit in a UDP message; RFC 7766 requires servers to support both). The protocol is simple binary format defined in RFC 1035. A typical query includes:
 </p>
 
 <ul>
 <li>Transaction ID (2 bytes, helps match responses to queries)</li>
-<li>Flags (1 byte for question vs. response, recursion desired, etc.)</li>
+<li>Flags (2 bytes: query or response, opcode, authoritative answer, truncated, recursion desired and available, and the response code)</li>
 <li>Question count, answer count, authority count, additional count (2 bytes each)</li>
 <li>Questions (domain name, query type like A or MX, query class like IN for Internet)</li>
 <li>Answer records (if response)</li>
@@ -160,185 +174,190 @@ DNS queries happen over <a href="/notOnlyHttp/tcp-udp-socket.html">UDP port 53</
 Let's write a minimal Go program that builds a DNS query, sends it to a resolver, and parses the response by hand. This is what dig does internally, but we will do it from scratch:
 </p>
 
-<pre><code class="language-go">package main
+<pre><code class="language-go">// Builds a DNS query for an A record by hand, sends it over UDP and parses the answer, compression pointers included.
+// Usage: dns_query [name] [server:port]
+package main
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"log"
 	"net"
+	"os"
 	"strings"
+	"time"
 )
 
-// DNS Header format (12 bytes)
-type DNSHeader struct {
-	ID      uint16
-	Flags   uint16
-	QDCount uint16 // Questions
-	ANCount uint16 // Answers
-	NSCount uint16 // Nameservers
-	ARCount uint16 // Additional records
-}
-
-// Encode a domain name into DNS wire format (labels with length prefix)
-// example.com becomes \x07example\x03com\x00
+// encodeName turns example.com into \x07example\x03com\x00 (length-prefixed labels, then the root label).
 func encodeName(name string) []byte {
-	parts := strings.Split(strings.TrimSuffix(name, "."), ".")
-	result := []byte{}
-	for _, part := range parts {
-		result = append(result, byte(len(part)))
-		result = append(result, []byte(part)...)
+	var out []byte
+	for _, label := range strings.Split(strings.TrimSuffix(name, "."), ".") {
+		out = append(out, byte(len(label)))
+		out = append(out, label...)
 	}
-	result = append(result, 0) // Root label
-	return result
+	return append(out, 0)
 }
 
-// Decode a domain name from DNS wire format
-func decodeName(data []byte, offset int) (string, int) {
-	parts := []string{}
-	ptr := offset
-	for {
-		if ptr &gt;= len(data) {
-			break
+// decodeName reads the name at off and returns it with the offset just past it in the message. Two bytes whose top
+// bits are 11 are a pointer: the rest of the name is at that offset, earlier in the message (RFC 1035, 4.1.4).
+func decodeName(msg []byte, off int) (string, int, error) {
+	var labels []string
+	end := -1 // where the name ends in place, once a pointer has been followed
+	for jumps := 0; ; {
+		if off &gt;= len(msg) {
+			return "", 0, errors.New("name runs past the message")
 		}
-		len := int(data[ptr])
-		if len == 0 {
-			ptr++
-			break
+		n := int(msg[off])
+		switch {
+		case n == 0:
+			if end &lt; 0 {
+				end = off + 1
+			}
+			return strings.Join(labels, ".") + ".", end, nil
+		case n&amp;0xC0 == 0xC0:
+			if off+1 &gt;= len(msg) {
+				return "", 0, errors.New("pointer runs past the message")
+			}
+			if end &lt; 0 {
+				end = off + 2
+			}
+			if jumps++; jumps &gt; 16 {
+				return "", 0, errors.New("compression loop")
+			}
+			off = int(binary.BigEndian.Uint16(msg[off:]) &amp; 0x3FFF)
+		default:
+			if off+1+n &gt; len(msg) {
+				return "", 0, errors.New("label runs past the message")
+			}
+			labels = append(labels, string(msg[off+1:off+1+n]))
+			off += 1 + n
 		}
-		// Handle pointer compression (high 2 bits set to 11)
-		if (len &amp; 0xc0) == 0xc0 {
-			// This is a pointer; for simplicity we skip full handling
-			// A real implementation would jump and decompress
-			ptr += 2
-			break
-		}
-		ptr++
-		parts = append(parts, string(data[ptr:ptr+len]))
-		ptr += len
 	}
-	return strings.Join(parts, "."), ptr
 }
 
 func main() {
-	// Create a DNS query for example.com A record
-	header := DNSHeader{
-		ID:      1234,           // Random transaction ID
-		Flags:   0x0100,         // Standard query, recursion desired
-		QDCount: 1,
-		ANCount: 0,
-		NSCount: 0,
-		ARCount: 0,
+	name, server := "example.com", "8.8.8.8:53"
+	if len(os.Args) &gt; 1 {
+		name = os.Args[1]
+	}
+	if len(os.Args) &gt; 2 {
+		server = os.Args[2]
 	}
 
-	// Encode the question
-	query := []byte{}
+	q := make([]byte, 12)
+	binary.BigEndian.PutUint16(q[0:], 0x4a2f) // ID: the answer must carry the same one
+	binary.BigEndian.PutUint16(q[2:], 0x0100) // flags: standard query, recursion desired
+	binary.BigEndian.PutUint16(q[4:], 1)      // one question, no records
+	q = append(q, encodeName(name)...)
+	q = append(q, 0, 1, 0, 1) // type A, class IN
 
-	// Encode header (binary, big-endian)
-	buf := make([]byte, 12)
-	binary.BigEndian.PutUint16(buf[0:2], header.ID)
-	binary.BigEndian.PutUint16(buf[2:4], header.Flags)
-	binary.BigEndian.PutUint16(buf[4:6], header.QDCount)
-	binary.BigEndian.PutUint16(buf[6:8], header.ANCount)
-	binary.BigEndian.PutUint16(buf[8:10], header.NSCount)
-	binary.BigEndian.PutUint16(buf[10:12], header.ARCount)
-	query = append(query, buf...)
-
-	// Encode the question section
-	query = append(query, encodeName("example.com")...)
-	query = append(query, 0x00, 0x01) // Type A (1)
-	query = append(query, 0x00, 0x01) // Class IN (1)
-
-	// Send query to 8.8.8.8:53 (Google Public DNS)
-	conn, err := net.Dial("udp", "8.8.8.8:53")
+	conn, err := net.Dial("udp", server)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
-		return
+		log.Fatal(err)
 	}
 	defer conn.Close()
-
-	_, err = conn.Write(query)
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Write(q); err != nil {
+		log.Fatal(err)
+	}
+	resp := make([]byte, 512) // without EDNS(0), an answer over UDP is at most 512 bytes
+	n, err := conn.Read(resp)
 	if err != nil {
-		fmt.Printf("Error writing query: %v\n", err)
-		return
+		log.Fatal(err)
 	}
-
-	// Read response (UDP max ~512 bytes without EDNS0)
-	response := make([]byte, 512)
-	n, err := conn.Read(response)
-	if err != nil {
-		fmt.Printf("Error reading response: %v\n", err)
-		return
+	resp = resp[:n]
+	if n &lt; 12 {
+		log.Fatal("answer shorter than a DNS header")
 	}
+	flags := binary.BigEndian.Uint16(resp[2:])
+	qd, an := binary.BigEndian.Uint16(resp[4:]), binary.BigEndian.Uint16(resp[6:])
+	fmt.Printf("%d bytes from %s: ID %#04x, flags %#04x (rcode %d), %d question, %d answers\n",
+		n, server, binary.BigEndian.Uint16(resp[0:]), flags, flags&amp;0xF, qd, an)
 
-	response = response[:n]
-
-	// Parse response header
-	respHeader := DNSHeader{
-		ID:      binary.BigEndian.Uint16(response[0:2]),
-		Flags:   binary.BigEndian.Uint16(response[2:4]),
-		QDCount: binary.BigEndian.Uint16(response[4:6]),
-		ANCount: binary.BigEndian.Uint16(response[6:8]),
-		NSCount: binary.BigEndian.Uint16(response[8:10]),
-		ARCount: binary.BigEndian.Uint16(response[10:12]),
-	}
-
-	fmt.Printf("Response ID: %d\n", respHeader.ID)
-	fmt.Printf("Answer count: %d\n", respHeader.ANCount)
-
-	// Skip question section (we know it's example.com A IN)
-	offset := 12
-	offset += len(encodeName("example.com")) + 4
-
-	// Parse answer section
-	for i := 0; i &lt; int(respHeader.ANCount); i++ {
-		name, newOffset := decodeName(response, offset)
-		offset = newOffset
-
-		recordType := binary.BigEndian.Uint16(response[offset : offset+2])
-		offset += 2
-		recordClass := binary.BigEndian.Uint16(response[offset : offset+2])
-		offset += 2
-		ttl := binary.BigEndian.Uint32(response[offset : offset+4])
-		offset += 4
-		rdlen := binary.BigEndian.Uint16(response[offset : offset+2])
-		offset += 2
-
-		fmt.Printf("\nName: %s\n", name)
-		fmt.Printf("Type: %d (1=A, 5=CNAME, 15=MX, etc.)\n", recordType)
-		fmt.Printf("Class: %d (1=IN)\n", recordClass)
-		fmt.Printf("TTL: %d seconds\n", ttl)
-
-		if recordType == 1 { // A record
-			ip := net.IPv4(response[offset], response[offset+1], response[offset+2], response[offset+3])
-			fmt.Printf("IP Address: %s\n", ip.String())
+	off := 12
+	for i := 0; i &lt; int(qd); i++ { // skip the question: a name, then type and class
+		if _, off, err = decodeName(resp, off); err != nil {
+			log.Fatal(err)
 		}
-		offset += int(rdlen)
+		off += 4
+	}
+	for i := 0; i &lt; int(an); i++ {
+		owner, next, err := decodeName(resp, off)
+		if err != nil {
+			log.Fatal(err)
+		}
+		off = next
+		if off+10 &gt; len(resp) {
+			log.Fatal("record header runs past the message")
+		}
+		typ := binary.BigEndian.Uint16(resp[off:])
+		ttl := binary.BigEndian.Uint32(resp[off+4:])
+		rdlen := int(binary.BigEndian.Uint16(resp[off+8:]))
+		off += 10
+		if off+rdlen &gt; len(resp) {
+			log.Fatal("record data runs past the message")
+		}
+		switch typ {
+		case 1:
+			fmt.Printf("%s  TTL %d  A %s\n", owner, ttl, net.IP(resp[off:off+rdlen]))
+		case 5:
+			target, _, err := decodeName(resp, off)
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Printf("%s  TTL %d  CNAME %s\n", owner, ttl, target)
+		default:
+			fmt.Printf("%s  TTL %d  type %d, %d bytes of data\n", owner, ttl, typ, rdlen)
+		}
+		off += rdlen
 	}
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-Run this with Go 1.19+:
+Build and run it (Go 1.27.4 here):
 </p>
 
-<pre><code class="language-bash">go run dns_query.go</code></pre>
-
-<p class="site-block-paragraph">
-Output:
-</p>
-
-<pre><code class="language-bash">Response ID: 1234
-Answer count: 1
-
-Name: example.com.
-Type: 1 (1=A, 5=CNAME, 15=MX, etc.)
-Class: 1 (IN)
-TTL: 3600 seconds
-IP Address: 93.184.216.34
+<pre><code class="language-bash">go build -o dns_query dns_query.go
+./dns_query example.com 8.8.8.8:53
 </code></pre>
 
 <p class="site-block-paragraph">
-This program does what your resolver does millions of times per day. It crafts a binary DNS query, sends it over UDP, and parses the binary response. Notice that we bypass the full resolver chain here and ask Google's resolver directly (8.8.8.8), which already has the answer cached. If we queried a root server, we would get a referral instead of an answer.
+Output, then the same for a name with a CNAME:
+</p>
+
+<pre><code class="language-bash">$ ./dns_query example.com 8.8.8.8:53
+61 bytes from 8.8.8.8:53: ID 0x4a2f, flags 0x8180 (rcode 0), 1 question, 2 answers
+example.com.  TTL 300  A 172.66.147.243
+example.com.  TTL 300  A 104.20.23.154
+$ ./dns_query www.github.com 8.8.8.8:53
+62 bytes from 8.8.8.8:53: ID 0x4a2f, flags 0x8180 (rcode 0), 1 question, 2 answers
+www.github.com.  TTL 2762  CNAME github.com.
+github.com.  TTL 60  A 140.82.113.3
+</code></pre>
+
+<p class="site-block-paragraph">
+This program does what your resolver does millions of times per day. It crafts a binary DNS query, sends it over UDP, and parses the binary response. Here we ask Google's public resolver (8.8.8.8), which walks the chain for us. Flags 0x8180 mean a response (QR) to a standard query, recursion desired and available, response code 0 (no error). The owner name of every answer is a compression pointer back into the message, two bytes whose top bits are 11 (RFC 1035), so decodeName follows it. If we queried a root server, we would get a referral instead of an answer.
+</p>
+
+<p class="site-block-paragraph">
+The program first published here did not follow those pointers: its decodeName stopped at the first one, so every name came out empty. The output shown for it here claimed an answer count of 1, a TTL of 3600 and 93.184.216.34; when we ran it, it printed:
+</p>
+
+<pre><code class="language-bash">$ go run dns_query.go
+Response ID: 1234
+Answer count: 2
+
+Name: 
+Type: 1 (1=A, 5=CNAME, 15=MX, etc.)
+Class: 1 (1=IN)
+TTL: 300 seconds
+IP Address: 172.66.147.243
+</code></pre>
+
+<p class="site-block-paragraph">
+(It printed a second, identical answer for 104.20.23.154.)
 </p>
 
 <h2>Caching and TTL</h2>
@@ -358,8 +377,8 @@ DNS answers are cached at multiple levels:
 <tbody>
 <tr>
 <td>Your system (OS resolver stub)</td>
-<td>Usually 0-600 seconds</td>
-<td>OS config, often no caching</td>
+<td>Up to the record's TTL, if it caches at all</td>
+<td>OS config; systemd-resolved on our runner answered a repeat query in 0 ms</td>
 </tr>
 <tr>
 <td>Recursive resolver (ISP or public)</td>
@@ -368,19 +387,19 @@ DNS answers are cached at multiple levels:
 </tr>
 <tr>
 <td>Browser cache</td>
-<td>Usually 1-30 minutes</td>
+<td>Set by the browser</td>
 <td>Browser settings</td>
 </tr>
 <tr>
-<td>Root and TLD server responses</td>
-<td>172800 seconds (2 days)</td>
+<td>Delegations from the root and .com servers</td>
+<td>172800 seconds (2 days) for com. and example.com. in our trace</td>
 <td>IANA and registry</td>
 </tr>
 </tbody>
 </table>
 
 <p class="site-block-paragraph">
-The TTL field in a DNS response tells caches how many seconds they may use the answer before re-querying. A low TTL (300-600 seconds) is useful during migrations. A high TTL (86400+ seconds) reduces load on authoritative servers but makes updates slower to propagate.
+The TTL field in a DNS response tells caches how many seconds they may use the answer before re-querying. A low TTL is useful during migrations; example.com's A records have 300 seconds. A high TTL (86400+ seconds) reduces load on authoritative servers but makes updates slower to propagate.
 </p>
 
 <h2>Query Types Beyond A Records</h2>
@@ -401,17 +420,30 @@ DNS is not just for IP lookups. Common record types:
 </ul>
 
 <p class="site-block-paragraph">
-Try these with dig:
+Try these with dig (+noall +answer prints only the answer section):
 </p>
 
-<pre><code class="language-bash">dig example.com A
-dig example.com AAAA
-dig example.com MX
-dig example.com TXT
-dig @a.iana-servers.net example.com any</code></pre>
+<pre><code class="language-bash">$ dig example.com A +noall +answer
+example.com.		236	IN	A	104.20.23.154
+example.com.		236	IN	A	172.66.147.243
+$ dig example.com AAAA +noall +answer
+example.com.		300	IN	AAAA	2606:4700:10::ac42:93f3
+example.com.		300	IN	AAAA	2606:4700:10::6814:179a
+$ dig example.com MX +noall +answer
+example.com.		300	IN	MX	0 .
+$ dig example.com TXT +noall +answer
+example.com.		300	IN	TXT	"_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9"
+example.com.		300	IN	TXT	"v=spf1 -all"
+$ dig @elliott.ns.cloudflare.com. example.com any
+;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 58501
+;; WARNING: recursion requested but not available
+;example.com.			IN	ANY
+;; ANSWER SECTION:
+example.com.		3600	IN	HINFO	"RFC8482" ""
+</code></pre>
 
 <p class="site-block-paragraph">
-The last command queries the authoritative server directly (a.iana-servers.net) instead of your default resolver.
+The last command queries example.com's own name server directly instead of your default resolver. It does not return everything for ANY: as RFC 8482 allows, it answered with a single HINFO record reading "RFC8482". The MX record "0 ." is a null MX, which says the domain accepts no mail (RFC 7505). The first version of this article sent the ANY query to a.iana-servers.net, which no longer serves example.com.
 </p>
 
 <h2>CNAME Chains and Redirect Loops</h2>
@@ -420,17 +452,19 @@ The last command queries the authoritative server directly (a.iana-servers.net) 
 A CNAME points a domain to another domain name. Resolvers automatically follow the chain. For example:
 </p>
 
-<pre><code class="language-bash">dig www.example.com</code></pre>
+<pre><code class="language-bash">dig www.github.com +noall +answer
+</code></pre>
 
 <p class="site-block-paragraph">
-might return:
+returned, on November 30, 2026:
 </p>
 
-<pre><code class="language-bash">www.example.com. 300 IN CNAME cdn.example.net.
-cdn.example.net. 60 IN A 203.0.113.1</code></pre>
+<pre><code class="language-bash">www.github.com.		1664	IN	CNAME	github.com.
+github.com.		3	IN	A	140.82.113.4
+</code></pre>
 
 <p class="site-block-paragraph">
-The resolver follows the CNAME and returns the final A record. If www.example.com points to www.example.com (or a cycle exists), the resolver will hit a maximum chain depth and fail. Most resolvers stop after 32 hops.
+The resolver follows the CNAME and returns the final A record. If www.example.com points to www.example.com (or a cycle exists), the resolver gives up after a limit of its own and returns an error.
 </p>
 
 <h2>Common Mistakes</h2>
@@ -440,11 +474,11 @@ The resolver follows the CNAME and returns the final A record. If www.example.co
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 2: Forgetting that UDP is connectionless.</strong> A DNS query over UDP can be lost or arrive out of order. Resolvers retransmit after 2-5 seconds and may try multiple servers if one does not respond. TCP is used for zone transfers and responses larger than 512 bytes.
+<strong>Mistake 2: Forgetting that UDP is connectionless.</strong> A DNS query over UDP can be lost or arrive out of order. glibc's stub resolver waits 5 seconds for an answer and makes 2 attempts by default (timeout and attempts in resolv.conf(5)). TCP is used for zone transfers and for answers that do not fit in a UDP message: 512 bytes without EDNS(0) (RFC 1035), more with it (RFC 6891). The resolv.conf on our runner enabled it (options edns0). More on what large UDP messages cost in <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size and fragmentation</a>.
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 3: Confusing CNAME with A record redirection.</strong> A CNAME is a DNS-level alias. An HTTP redirect (301/302) is application-level. A CNAME saves one DNS lookup; a redirect forces the browser to make a second HTTP request.
+<strong>Mistake 3: Confusing CNAME with A record redirection.</strong> A CNAME is a DNS-level alias. An HTTP redirect (301/302) is application-level. A CNAME is followed inside DNS; a redirect costs the browser a second HTTP request.
 </p>
 
 <p class="site-block-paragraph">
@@ -458,7 +492,7 @@ The resolver follows the CNAME and returns the final A record. If www.example.co
 <h2>DNS and Performance</h2>
 
 <p class="site-block-paragraph">
-A typical recursive lookup takes 50-300 milliseconds end to end. The biggest delays come from:
+From our runners, a query to 8.8.8.8 or 1.1.1.1 took 12 to 36 ms, whether the name was example.com or a random name under it that no cache could have held: the network round trip to the resolver was most of it. The referral steps of our traces took 14 to 65 ms each. The biggest delays come from:
 </p>
 
 <ul>
@@ -479,7 +513,16 @@ Measure your own DNS latency with dig:
 <pre><code class="language-bash">dig example.com | grep "Query time"</code></pre>
 
 <p class="site-block-paragraph">
-Repeat it to see the difference between a cache miss (first query) and a cache hit (second query, much faster).
+On our runner the local stub resolver already had example.com cached, so both runs answered at once:
+</p>
+
+<pre><code class="language-bash">$ dig example.com | grep "Query time"
+;; Query time: 0 msec
+;; Query time: 0 msec
+</code></pre>
+
+<p class="site-block-paragraph">
+The first query for a name the cache does not hold takes the round trip to the resolver, plus whatever the resolver needs to fetch.
 </p>
 
 <h2>Debugging Tools Beyond dig</h2>
@@ -490,11 +533,27 @@ Repeat it to see the difference between a cache miss (first query) and a cache h
 
 <pre><code class="language-bash">nslookup example.com 8.8.8.8</code></pre>
 
+<pre><code class="language-bash">Server:		8.8.8.8
+Address:	8.8.8.8#53
+
+Non-authoritative answer:
+Name:	example.com
+Address: 172.66.147.243
+Name:	example.com
+Address: 104.20.23.154
+Name:	example.com
+Address: 2606:4700:10::6814:179a
+Name:	example.com
+</code></pre>
+
 <p class="site-block-paragraph">
 <strong>host:</strong> Minimal DNS client. Good for scripts.
 </p>
 
 <pre><code class="language-bash">host -t MX example.com</code></pre>
+
+<pre><code class="language-bash">example.com mail is handled by 0 .
+</code></pre>
 
 <p class="site-block-paragraph">
 <strong>getent:</strong> Queries the system's name resolution library (NSS), which may use /etc/hosts, LDAP, or DNS.
@@ -502,11 +561,23 @@ Repeat it to see the difference between a cache miss (first query) and a cache h
 
 <pre><code class="language-bash">getent hosts example.com</code></pre>
 
+<pre><code class="language-bash">2606:4700:10::ac42:93f3 example.com
+2606:4700:10::6814:179a example.com
+</code></pre>
+
 <p class="site-block-paragraph">
-<strong>strace:</strong> Trace system calls to see how a program does DNS. Useful if you want to know whether your app is using the system resolver or a custom one.
+<strong>strace:</strong> Trace system calls to see how a program does DNS. Useful if you want to know whether your app is using the system resolver or a custom one (more in <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">using strace to debug system call errors</a>).
 </p>
 
-<pre><code class="language-bash">strace -e openat,connect -f curl https://example.com 2>&amp;1 | grep -E "resolv|53"</code></pre>
+<pre><code class="language-bash">$ strace -e openat,connect -f curl -s -o /dev/null https://example.com 2&gt;&amp;1 | grep -E 'resolv|htons\(53\)'
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libresolv.so.2", O_RDONLY|O_CLOEXEC) = 3
+[pid  3834] openat(AT_FDCWD, "/etc/resolv.conf", O_RDONLY|O_CLOEXEC) = 7
+[pid  3834] connect(7, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.53")}, 16) = 0
+</code></pre>
+
+<p class="site-block-paragraph">
+curl loaded glibc's libresolv, read /etc/resolv.conf and sent its query to the stub resolver at 127.0.0.53, port 53: it uses the system resolver. -s matters: the command first published here left curl's progress meter on, and on stderr it got mixed into the lines grep printed.
+</p>
 
 <p class="site-block-paragraph">
 <strong>tcpdump:</strong> Capture DNS traffic on the wire. See exactly what queries and responses are sent.
@@ -517,7 +588,7 @@ Repeat it to see the difference between a cache miss (first query) and a cache h
 <h2>DNS over HTTPS (DoH) and DNS over TLS (DoT)</h2>
 
 <p class="site-block-paragraph">
-Standard DNS over UDP 53 is unencrypted. An ISP or network observer can see every domain you visit. DoH (RFC 8484) wraps DNS queries in HTTPS requests. DoT (RFC 7858) uses TLS on port 853. Both are encrypted and privacy-preserving. Browsers like Firefox and Brave support DoH by default. Resolvers like Cloudflare (1.1.1.1) and Quad9 (9.9.9.9) support both.
+Standard DNS over UDP 53 is unencrypted. An ISP or network observer can see every domain you visit. DoH (RFC 8484) wraps DNS queries in HTTPS requests. DoT (RFC 7858) uses TLS on port 853. Both encrypt the queries between you and the resolver.
 </p>
 
 <p class="site-block-paragraph">
@@ -529,13 +600,13 @@ In practice, if you control the server-side (not the end-user client), you may n
 <h3>What happens if the root server is down?</h3>
 
 <p class="site-block-paragraph">
-If one root server is down, others are still reachable. There are 13 root server addresses (a-m), and each is actually a cluster of geographically distributed machines. Your resolver has backups. Root outages are rare and mitigated by this redundancy. However, if all root servers were down and no resolver had a cached answer, new domain lookups would fail.
+If one root server is down, others are still reachable. There are 13 root server names (a to m), and a resolver can ask any of them. It also caches what they say: the .com delegation in our trace has a TTL of 2 days. However, if all root servers were down and no resolver had a cached answer, new domain lookups would fail.
 </p>
 
 <h3>How does reverse DNS work?</h3>
 
 <p class="site-block-paragraph">
-Reverse DNS (rDNS) maps an IP address back to a hostname. It uses a special zone: in-addr.arpa for IPv4. For example, 93.184.216.34 becomes 34.216.184.93.in-addr.arpa. A PTR record in that zone contains the hostname. Use dig -x 93.184.216.34 to query. Reverse DNS is optional and often missing. Email servers use it to fight spam.
+Reverse DNS (rDNS) maps an IP address back to a hostname. It uses a special zone: in-addr.arpa for IPv4. For example, 140.82.113.3 becomes 3.113.82.140.in-addr.arpa. A PTR record in that zone contains the hostname. Use dig -x to query it: dig -x 8.8.8.8 +short returned dns.google. on our runner. Reverse DNS is optional and often missing. Email servers use it to fight spam.
 </p>
 
 <h3>Can I query DNS without a recursive resolver?</h3>
@@ -547,19 +618,32 @@ Yes, but it requires following the chain yourself. You query a root server, get 
 <h3>What is DNSSEC?</h3>
 
 <p class="site-block-paragraph">
-DNSSEC (DNS Security Extensions, RFC 4033) adds cryptographic signatures to DNS responses. Each zone is signed with a private key. Validators check the signature using the zone's public key. This prevents DNS spoofing (where an attacker intercepts a query and returns a fake IP). DNSSEC is complex to deploy and not widely used yet, but major registries and cloud providers support it. Use dig +dnssec to see RRSIG records.
+DNSSEC (DNS Security Extensions, RFC 4033) adds cryptographic signatures to DNS responses. Each zone is signed with a private key. Validators check the signature using the zone's public key. This prevents DNS spoofing (where an attacker intercepts a query and returns a fake IP). example.com is signed: run dig +trace without +nodnssec and each step shows DS and RRSIG records. Use dig +dnssec to see RRSIG records.
 </p>
 
 <h3>Why does DNS sometimes return multiple A records?</h3>
 
 <p class="site-block-paragraph">
-Round-robin load balancing. If example.com resolves to 10 different IP addresses, the authoritative server rotates through them, returning a different order each query. The client then picks the first one (or the resolver caches all and picks one at random). This spreads traffic across multiple servers. It is not as sophisticated as modern load balancing (which measures server health), but it is simple and works.
+Usually to spread load (round-robin DNS). example.com has two A records, and in our runs they came back in both orders, so clients that take the first address land on different servers. It is not as sophisticated as modern load balancing (which measures server health), but it is simple and works.
 </p>
 
 <h3>What is glue record?</h3>
 
 <p class="site-block-paragraph">
-A glue record is an A record for a nameserver returned in the additional section of a DNS response. Example: the .com TLD server responds with a.gtld-servers.net (NS record) and the IP address of a.gtld-servers.net (glue A record) in the same response. Without glue, the resolver would need another DNS lookup to learn the IP of the nameserver, creating a dependency loop. Glue records break the loop.
+A glue record is an A record for a nameserver returned in the additional section of a DNS response. Example: a root server's referral for com names the gtld-servers.net servers and adds their addresses:
+</p>
+
+<pre><code class="language-bash">$ dig @a.root-servers.net com NS +norecurse +noall +additional
+l.gtld-servers.net.	172800	IN	A	192.41.162.30
+l.gtld-servers.net.	172800	IN	AAAA	2001:500:d937::30
+j.gtld-servers.net.	172800	IN	A	192.48.79.30
+j.gtld-servers.net.	172800	IN	AAAA	2001:502:7094::30
+h.gtld-servers.net.	172800	IN	A	192.54.112.30
+h.gtld-servers.net.	172800	IN	AAAA	2001:502:8cc::30
+</code></pre>
+
+<p class="site-block-paragraph">
+Without glue, the resolver would need another DNS lookup to learn the IP of the nameserver, and when the name server's name is inside the zone it serves (gtld-servers.net serves .net), that lookup would loop. Glue records break the loop.
 </p>
 
 <h3>Is DNS used only for HTTP?</h3>
@@ -571,9 +655,12 @@ No. DNS is used by any service that needs to find a host by name. Email (SMTP, I
 <h3>Can I run my own authoritative nameserver?</h3>
 
 <p class="site-block-paragraph">
-Yes. You can run bind9, Knot, or PowerDNS on a dedicated server and point your domain's registrar to it. You must configure at least two nameservers for redundancy. You sign a zone file with your nameserver software, update your domain's glue records at the registrar, and manage zone updates (adding/removing records). Many hosting providers do this for you, but self-hosting is possible if you understand DNS and have reliable infrastructure.
+Yes. You can run bind9, Knot, or PowerDNS on a dedicated server and point your domain's registrar to it. You must configure at least two nameservers for redundancy. You write the zone file for your nameserver software, register glue records at the registrar if the name servers are inside your own domain, and manage zone updates (adding/removing records). Many hosting providers do this for you, but self-hosting is possible if you understand DNS and have reliable infrastructure.
 </p>
 
+<h2>Sources</h2>
+<p class="site-block-paragraph">The lookups and timings above come from our own runs on GitHub Actions Linux runners on November 30, 2026 (Ubuntu 24.04, DiG 9.18.39, Go 1.27.4); the commands are shown with each result, and DNS answers change over time. The protocol details are documented here:</p>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc1035">RFC 1035: Domain Names, Implementation and Specification</a>: message format, flags, compression, 512-byte UDP limit</li><li><a href="https://www.iana.org/domains/root/servers">IANA: Root Servers</a>: a.root-servers.net to m.root-servers.net</li><li><a href="https://www.iana.org/domains/reserved">IANA: Reserved Domains</a>: example.com is for documentation</li><li><a href="https://man7.org/linux/man-pages/man5/resolv.conf.5.html">resolv.conf(5), Linux manual page</a>: timeout 5 seconds and 2 attempts by default</li><li><a href="https://www.rfc-editor.org/rfc/rfc7766">RFC 7766: DNS Transport over TCP</a>: servers must support both UDP and TCP</li><li><a href="https://www.rfc-editor.org/rfc/rfc6891">RFC 6891: EDNS(0)</a>: larger UDP messages</li><li><a href="https://www.rfc-editor.org/rfc/rfc8482">RFC 8482: Minimal-Sized Responses to DNS Queries That Have QTYPE=ANY</a>: the HINFO answer</li><li><a href="https://www.rfc-editor.org/rfc/rfc7505">RFC 7505: Null MX</a>: a domain that accepts no mail</li><li><a href="https://www.rfc-editor.org/rfc/rfc8484">RFC 8484: DNS Queries over HTTPS (DoH)</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc7858">RFC 7858: DNS over TLS</a>: port 853</li><li><a href="https://www.rfc-editor.org/rfc/rfc4033">RFC 4033: DNS Security Introduction and Requirements</a>: DNSSEC</li></ul>
 </article>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/tcp-udp-socket.html">Tcp udp socket</a></li><li><a href="/notOnlyHttp/ftp-file-transfer-protocol.html">Ftp file transfer protocol</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>

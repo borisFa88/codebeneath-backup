@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="max-image-preview:large" />
 <title>HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body | Code Beneath</title>
-<meta name="description" content="HTTP trailer headers chunked encoding: send metadata after streaming body. Complete Go implementation with content digest trailers, client code parsing, and chunked transfer encodi" />
+<meta name="description" content="HTTP trailer headers with chunked encoding: send metadata after a streaming body. Go server and client with a Content-Digest trailer, checked on the wire." />
 <link rel="canonical" href="https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html" />
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="Code Beneath" />
 <meta property="og:title" content="HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body | Code Beneath" />
-<meta property="og:description" content="HTTP trailer headers chunked encoding: send metadata after streaming body. Complete Go implementation with content digest trailers, client code parsing, and chunked transfer encodi" />
+<meta property="og:description" content="HTTP trailer headers with chunked encoding: send metadata after a streaming body. Go server and client with a Content-Digest trailer, checked on the wire." />
 <meta property="og:url" content="https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body | Code Beneath" />
-<meta name="twitter:description" content="HTTP trailer headers chunked encoding: send metadata after streaming body. Complete Go implementation with content digest trailers, client code parsing, and chunked transfer encodi" />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body", "name": "HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body", "description": "HTTP trailer headers chunked encoding: send metadata after streaming body. Complete Go implementation with content digest trailers, client code parsing, and chunked transfer encodi", "url": "https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html", "inLanguage": "en-US", "dateModified": "2026-11-20", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<meta name="twitter:description" content="HTTP trailer headers with chunked encoding: send metadata after a streaming body. Go server and client with a Content-Digest trailer, checked on the wire." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body", "name": "HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body", "description": "HTTP trailer headers with chunked encoding: send metadata after a streaming body. Go server and client with a Content-Digest trailer, checked on the wire.", "url": "https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body", "item": "https://codebeneath.com/handlingHttpRequest/http-trailer-headers-chunked-encoding.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,20 +47,21 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
 <h1 class="site-block-post-title">HTTP Trailer Headers and Chunked Encoding: Sending Metadata After Body</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-20">November 20, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> A trailer is a header field sent after the body. In HTTP/1.1 it follows the zero-size last chunk of a chunked body (RFC 9112, section 7.1.2). In Go you declare it in the Trailer header before writing the body and set its value after; the server below sent the body's SHA-256 in a Content-Digest trailer, and the client got the value only once it had read the body to the end. Before that, resp.Trailer held the declared name with no value. curl -v showed the Trailer header but not the trailer itself, so look at the raw stream with nc. The version first published here did not compile, and its second example sent every trailer twice.</p>
 <p class="site-block-paragraph">
-Most developers treat HTTP headers as a fixed contract: send them before the body, never after. But HTTP/1.1 defines a lesser-known feature called trailer headers that let you send metadata after the response body completes, and they work specifically with chunked transfer encoding. This becomes critical when you are streaming large files and need to compute a checksum only after reading all bytes, or when you want to signal an error condition or attach signing information to the payload. Understanding <strong>HTTP trailer headers chunked encoding example implementation</strong> means grasping how trailers fit into the chunked protocol, what the wire format looks like, and how to build both server and client code that actually uses them without breaking on intermediaries that strip them.
+HTTP headers are usually treated as a fixed contract: send them before the body, never after. But HTTP/1.1 defines a lesser-known feature called trailer headers that let you send metadata after the response body completes, and they work specifically with chunked transfer encoding. This becomes critical when you are streaming large files and need to compute a checksum only after reading all bytes, or when you want to signal an error condition or attach signing information to the payload. Understanding <strong>HTTP trailer headers chunked encoding example implementation</strong> means grasping how trailers fit into the chunked protocol, what the wire format looks like, and how to build both server and client code that actually uses them without breaking on intermediaries that strip them.
 </p>
 
 <h2>Why Trailers Exist and When to Use Them</h2>
 
 <p class="site-block-paragraph">
-In HTTP/1.0 and early HTTP/1.1, all headers had to be sent before the body began. That made sense for static responses, but streaming introduces a problem: if you are streaming a large file and you want to attach a SHA256 hash of the content, you have to either compute the hash upfront (expensive for video or large objects) or store the entire body in memory (wasteful). Trailers solve this by allowing a second set of headers to arrive after the body ends, within the same connection.
+In HTTP/1.0, all headers had to be sent before the body began. That made sense for static responses, but streaming introduces a problem: if you are streaming a large file and you want to attach a SHA256 hash of the content, you have to either compute the hash upfront (expensive for video or large objects) or store the entire body in memory (wasteful). Trailers solve this by allowing a second set of headers to arrive after the body ends, within the same connection.
 </p>
 
 <p class="site-block-paragraph">
-The HTTP/1.1 specification (RFC 7230, Section 4.1.2) says trailers are headers that appear after the message body, inside the last chunk of a chunked transfer. HTTP/2 and HTTP/3 also support trailers, though the mechanism is different. The key constraint: trailers only work with chunked transfer encoding (Transfer-Encoding: chunked), because without chunks, there is no defined boundary between body and trailers.
+The rules are in <a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1.2">RFC 9112, section 7.1.2</a> (Chunked Trailer Section) and <a href="https://www.rfc-editor.org/rfc/rfc9110#section-6.5">RFC 9110, section 6.5</a> (Trailer Fields), which replaced RFC 7230. In HTTP/1.1 the trailer section comes after the last, zero-size chunk, so trailers need Transfer-Encoding: chunked: a body framed by Content-Length has no place for them. HTTP/2 has a trailer section of its own.
 </p>
 
 <p class="site-block-paragraph">
@@ -68,7 +69,7 @@ Common use cases for trailers include:
 </p>
 
 <ul>
-<li>Content-MD5 or Digest headers computed over the streaming body</li>
+<li>Content-Digest (RFC 9530, which replaced the older Digest field) computed over the streaming body</li>
 <li>X-Checksum-SHA256 for data integrity verification</li>
 <li>X-Error or X-Warning to signal problems detected during streaming</li>
 <li>X-Signature for cryptographic signing of the response payload</li>
@@ -81,7 +82,7 @@ Common use cases for trailers include:
 Chunked transfer encoding breaks the body into chunks, each prefixed with its size in hexadecimal. The final chunk is always size 0, followed by a CRLF (carriage return and line feed: \r\n). After that final chunk, the trailers appear as plain headers, then a final CRLF. Here is the exact wire format:
 </p>
 
-<pre><code class="language-bash">Transfer-Encoding: chunked
+<pre><code class="language-text">(headers, including Transfer-Encoding: chunked and Trailer: [trailer-name])
 
 [chunk size in hex]\r\n
 [chunk data]\r\n
@@ -91,72 +92,101 @@ Chunked transfer encoding breaks the body into chunks, each prefixed with its si
 0\r\n
 [trailer-name]: [trailer-value]\r\n
 [another-trailer]: [value]\r\n
-\r\n</code></pre>
+\r\n
+</code></pre>
 
 <p class="site-block-paragraph">
-If you are sending trailers, you must include a Trailer header in the response telling the client which trailers to expect. Some proxies and intermediaries strip unknown or unsupported trailers, so declaring them upfront helps.
+The Trailer header, sent before the body, lists the fields the sender plans to send after it (RFC 9110, section 6.6.2). In Go it is also how you tell the server which trailers to send.
 </p>
 
 <h2>Server Implementation: Streaming a Digest Trailer in Go</h2>
 
 <p class="site-block-paragraph">
-Here is a complete, runnable Go server that streams a large file and appends a SHA256 digest trailer:
+Here is a Go server that streams a body in four chunks and sends its SHA-256 in a Content-Digest trailer:
 </p>
 
 <pre><code class="language-go">package main
 
 import (
 	"crypto/sha256"
-	"fmt"
+	"encoding/base64"
 	"io"
+	"log"
 	"net/http"
-	"strings"
 )
 
 func streamWithTrailer(w http.ResponseWriter, r *http.Request) {
-	// Declare that we will send a Digest trailer
-	w.Header().Set("Trailer", "Digest")
+	// Declare the trailer before writing the body: Go then sends the body chunked and the trailer after it.
+	w.Header().Set("Trailer", "Content-Digest")
 	w.Header().Set("Content-Type", "text/plain")
-	w.Header().Set("Transfer-Encoding", "chunked")
 
-	// Create a hasher to compute digest as we write
 	hasher := sha256.New()
-
-	// Use MultiWriter to write to both the response and the hasher
 	mw := io.MultiWriter(w, hasher)
+	flusher, _ := w.(http.Flusher)
 
-	// Simulate a large streaming response
 	chunks := []string{
 		"First chunk of data\n",
 		"Second chunk of data\n",
 		"Third chunk of data\n",
 		"Fourth chunk of data\n",
 	}
-
 	for _, chunk := range chunks {
 		if _, err := io.WriteString(mw, chunk); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if flusher != nil {
+			flusher.Flush() // send this chunk now instead of buffering the whole body
 		}
 	}
 
-	// Compute the digest in base64
-	digest := fmt.Sprintf("SHA-256=%s", fmt.Sprintf("%x", hasher.Sum(nil)))
-
-	// Set the trailer header after body is written
-	w.Header().Set("Digest", digest)
+	// The trailer's value, set after the body: SHA-256 in the Content-Digest format of RFC 9530
+	w.Header().Set("Content-Digest", "sha-256=:"+base64.StdEncoding.EncodeToString(hasher.Sum(nil))+":")
 }
 
 func main() {
 	http.HandleFunc("/stream", streamWithTrailer)
-	fmt.Println("Server listening on :8080")
-	http.ListenAndServe(":8080", nil)
+	log.Println("Server listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-The key points here: the Trailer header is declared before any body data, the ResponseWriter automatically handles chunked encoding, and you set trailer headers via w.Header().Set() after writing the body but before the connection closes. The http.ResponseWriter in Go is smart enough to hold those headers and emit them in the final chunk boundary.
+The key points: the Trailer header is declared before any body data, and Go then sends the body chunked by itself, so there is no need to set Transfer-Encoding. Each Flush sends what was written so far as one chunk. The trailer's value is set with w.Header().Set() after the body, and Go sends it when the handler returns. Its format, sha-256=: then the base64 digest then a colon, is the Content-Digest format of <a href="https://www.rfc-editor.org/rfc/rfc9530">RFC 9530</a>.
 </p>
+
+<p class="site-block-paragraph">
+The server and client first published here did not compile:
+</p>
+
+<pre><code class="language-bash">$ go run server.go
+# command-line-arguments
+./server.go:8:2: "strings" imported and not used
+$ go run client.go
+# command-line-arguments
+./client.go:8:2: "strings" imported and not used
+</code></pre>
+
+<p class="site-block-paragraph">
+With that import removed they ran, and the digest checked out. But the server never flushed, so the whole body went out as one chunk of 0x52 (82) bytes, not the four chunks the article showed. Its comment said base64 while the code wrote hex, into a Digest field that RFC 9530 has since obsoleted:
+</p>
+
+<pre><code class="language-bash">$ (echo -e 'GET /stream HTTP/1.1\r\nHost: localhost:8080\r\nConnection: close\r\n\r\n'; sleep 1) | nc localhost 8080
+HTTP/1.1 200 OK
+Content-Type: text/plain
+Trailer: Digest
+Date: Mon, 30 Nov 2026 11:03:57 GMT
+Connection: close
+Transfer-Encoding: chunked
+
+52
+First chunk of data
+Second chunk of data
+Third chunk of data
+Fourth chunk of data
+
+0
+Digest: SHA-256=f90b9ecd719361275d6c33b4ed5a1539f8959a7395b345d699db7231b800831a
+</code></pre>
 
 <h2>Client Implementation: Reading and Verifying Trailers</h2>
 
@@ -168,67 +198,97 @@ Now a client that reads the response body and then checks the trailer:
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
-	"strings"
 )
 
 func main() {
 	resp, err := http.Get("http://localhost:8080/stream")
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
 	defer resp.Body.Close()
 
 	fmt.Printf("Status: %d\n", resp.StatusCode)
-	fmt.Printf("Content-Type: %s\n", resp.Header.Get("Content-Type"))
-	fmt.Printf("Transfer-Encoding: %s\n", resp.Header.Get("Transfer-Encoding"))
-	fmt.Printf("Trailer: %s\n\n", resp.Header.Get("Trailer"))
+	fmt.Printf("TransferEncoding: %v\n", resp.TransferEncoding)
+	fmt.Printf("Trailer before the body is read: %q\n\n", resp.Trailer)
 
-	// Read the body and compute our own digest to verify
+	// Read the body, hashing it on the way
 	hasher := sha256.New()
 	body, err := io.ReadAll(io.TeeReader(resp.Body, hasher))
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
+	fmt.Printf("Body (%d bytes):\n%s\n", len(body), body)
 
-	fmt.Printf("Body (%d bytes):\n%s\n", len(body), string(body))
-
-	// At this point, trailers are available in resp.Trailer
-	digest := resp.Trailer.Get("Digest")
-	fmt.Printf("\nDigest trailer: %s\n", digest)
-
-	// Verify the digest matches our computation
-	computedDigest := fmt.Sprintf("SHA-256=%x", hasher.Sum(nil))
-	fmt.Printf("Computed digest: %s\n", computedDigest)
-
-	if digest == computedDigest {
-		fmt.Println("Digest verified successfully!")
-	} else {
-		fmt.Println("ERROR: Digest mismatch!")
-	}
+	// After the body hit io.EOF, resp.Trailer holds the values the server sent
+	got := resp.Trailer.Get("Content-Digest")
+	want := "sha-256=:" + base64.StdEncoding.EncodeToString(hasher.Sum(nil)) + ":"
+	fmt.Printf("Content-Digest trailer: %s\n", got)
+	fmt.Printf("Computed here:          %s\n", want)
+	fmt.Println("match:", got == want)
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-The critical detail: in Go's http package, trailers appear in the response.Trailer map, but only after you have finished reading the body. The client must call io.ReadAll (or equivalent) on the response body to consume all chunks and trigger trailer parsing. If you try to access resp.Trailer before reading the body, you will get an empty map.
+The critical detail: in Go's http package, trailer values appear in resp.Trailer only after the body has been read to io.EOF, so read it all first (io.ReadAll or equivalent). Before that, resp.Trailer is not empty: it holds the declared names with nil values, as the <a href="https://pkg.go.dev/net/http#Response">Go documentation</a> says and the output below shows. Go also takes Transfer-Encoding and Trailer out of resp.Header and puts them in resp.TransferEncoding and resp.Trailer. The client first published here printed them from resp.Header and got empty strings:
 </p>
+
+<pre><code class="language-bash">Status: 200
+Content-Type: text/plain
+Transfer-Encoding: 
+Trailer: 
+
+Body (82 bytes):
+First chunk of data
+Second chunk of data
+Third chunk of data
+Fourth chunk of data
+
+
+Digest trailer: SHA-256=f90b9ecd719361275d6c33b4ed5a1539f8959a7395b345d699db7231b800831a
+Computed digest: SHA-256=f90b9ecd719361275d6c33b4ed5a1539f8959a7395b345d699db7231b800831a
+Digest verified successfully!
+</code></pre>
 
 <h2>Running the Complete Example</h2>
 
 <p class="site-block-paragraph">
-Save the server code to server.go and the client code to client.go. Run them:
+Put the server in server/main.go and the client in client/main.go of one Go module, and run them:
 </p>
 
 <pre><code class="language-bash"># Terminal 1
-go run server.go
+go run ./server
 
 # Terminal 2
-go run client.go</code></pre>
+go run ./client
+</code></pre>
 
 <p class="site-block-paragraph">
-You will see the client read the body, then verify the trailer digest matches. The chunked encoding and trailers happen transparently over the wire.
+On a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, Go 1.27.4, curl 8.5.0), the client printed:
+</p>
+
+<pre><code class="language-bash">$ go run ./client
+Status: 200
+TransferEncoding: [chunked]
+Trailer before the body is read: map["Content-Digest":[]]
+
+Body (82 bytes):
+First chunk of data
+Second chunk of data
+Third chunk of data
+Fourth chunk of data
+
+Content-Digest trailer: sha-256=:+QuezXGTYSddbDO07VoVOfiVmnOVs0XWmdtyMbgAgxo=:
+Computed here:          sha-256=:+QuezXGTYSddbDO07VoVOfiVmnOVs0XWmdtyMbgAgxo=:
+match: true
+</code></pre>
+
+<p class="site-block-paragraph">
+The trailer arrived and matched the digest computed from the body.
 </p>
 
 <h2>Wire Format Inspection with nc</h2>
@@ -240,28 +300,34 @@ To see the actual chunked format and trailers on the wire, use netcat to make a 
 <pre><code class="language-bash">(echo -e 'GET /stream HTTP/1.1\r\nHost: localhost:8080\r\nConnection: close\r\n\r\n'; sleep 1) | nc localhost 8080</code></pre>
 
 <p class="site-block-paragraph">
-This outputs the raw HTTP response, including the chunked chunks and the trailer headers. You will see something like:
+This prints the raw HTTP response, chunk sizes and trailer included. Against the server above:
 </p>
 
 <pre><code class="language-bash">HTTP/1.1 200 OK
 Content-Type: text/plain
-Trailer: Digest
+Trailer: Content-Digest
+Date: Mon, 30 Nov 2026 11:04:04 GMT
+Connection: close
 Transfer-Encoding: chunked
 
 14
 First chunk of data
+
 15
 Second chunk of data
-15
+
+14
 Third chunk of data
+
 15
 Fourth chunk of data
+
 0
-Digest: SHA-256=abc123...
+Content-Digest: sha-256=:+QuezXGTYSddbDO07VoVOfiVmnOVs0XWmdtyMbgAgxo=:
 </code></pre>
 
 <p class="site-block-paragraph">
-The hex values (14, 15) are chunk sizes. The 0 marks the end. Then the trailer Digest header appears before the final CRLF.
+14 and 15 are the chunk sizes in hex: 20 and 21 bytes, each line with its newline. One chunk per Flush. The 0 chunk ends the body, the Content-Digest trailer follows it, and an empty line ends the message.
 </p>
 
 <h2>Trailer Headers vs. Other Approaches</h2>
@@ -302,101 +368,136 @@ The hex values (14, 15) are chunk sizes. The 0 marks the end. Then the trailer D
 <h2>Critical Gotchas and Real-World Issues</h2>
 
 <p class="site-block-paragraph">
-The most common gotcha: you send trailers, but the client never sees them because an intermediary proxy stripped them. The HTTP/1.1 spec allows proxies to remove trailers, especially if they are not declared in the Trailer header. Always declare expected trailers upfront, and do not assume every trailer will reach the client.
+First gotcha: you send trailers, but the client never sees them because something in between dropped them. RFC 9110 (section 6.5.1) notes that intermediaries forwarding between protocol versions often cannot pass them on: "in most cases, the trailers are simply discarded." Do not assume every trailer reaches the client.
 </p>
 
 <p class="site-block-paragraph">
-Second gotcha: if you forget to set Transfer-Encoding: chunked, the server may send trailers but they will be ignored or misinterpreted as the start of a new request. Go's http.ResponseWriter handles this automatically if you use SetTrailer() early enough, but other frameworks may not.
+Second gotcha: in Go you do not set Transfer-Encoding yourself. Declaring a trailer before the body is enough: the server above never sets it, and the wire shows Transfer-Encoding: chunked. There is no SetTrailer method; the two ways are the Trailer header and http.TrailerPrefix, both shown below.
 </p>
 
 <p class="site-block-paragraph">
-Third gotcha: some load balancers and CDNs (Cloudflare, AWS ALB, Nginx without specific config) do not forward trailers to clients. If you rely on trailers for security (e.g., a signature), you must test with your actual deployment infrastructure.
+Third gotcha: load balancers and CDNs differ in whether they forward trailers, and we did not test any. If you rely on trailers, for a signature for example, test through your actual deployment.
 </p>
 
 <p class="site-block-paragraph">
-Fourth gotcha: the Trailer header value should list which trailers you will send. If you declare "Trailer: Digest" but then send "Trailer: X-Custom", some strict clients will ignore the second one. Keep the declaration accurate.
+Fourth gotcha: the Trailer header value should list which trailers you will send. In Go, a field set after the body goes out as a trailer only if it was declared there or its name carries the http.TrailerPrefix prefix. Keep the declaration accurate.
 </p>
 
-<h2>Go http.ResponseWriter and SetTrailer</h2>
+<h2>Go: Declared Trailers and http.TrailerPrefix</h2>
 
 <p class="site-block-paragraph">
-Go provides http.ResponseWriter.SetTrailer() to register which trailers you plan to send. Here is a more explicit version:
+Go's ResponseWriter has no SetTrailer method. Its documentation gives two ways to send trailers: declare them in the Trailer header before the body, or, for a trailer you only know about after the body has started, prefix its name with http.TrailerPrefix. This server does both:
 </p>
 
 <pre><code class="language-go">package main
 
 import (
 	"crypto/sha256"
-	"fmt"
+	"encoding/base64"
 	"io"
+	"log"
 	"net/http"
 )
 
-func streamWithExplicitTrailer(w http.ResponseWriter, r *http.Request) {
-	// Register trailers before writing any body
-	w.Header().Set("Trailer", "Digest, X-Error-Count")
-
-	// Explicit call to SetTrailer (optional in Go, but explicit is better)
-	w.Header().Add("Trailer", "Digest")
-	w.Header().Add("Trailer", "X-Error-Count")
-
+func streamWithTrailers(w http.ResponseWriter, r *http.Request) {
+	// Declare every trailer once, before any body byte.
+	w.Header().Set("Trailer", "Content-Digest, X-Error-Count")
 	w.Header().Set("Content-Type", "application/octet-stream")
 
 	hasher := sha256.New()
-	mw := io.MultiWriter(w, hasher)
+	if _, err := io.WriteString(io.MultiWriter(w, hasher), "Streaming data here"); err != nil {
+		return
+	}
 
-	data := "Streaming data here"
-	io.WriteString(mw, data)
-
-	// Now set trailers
-	w.Header().Set("Digest", fmt.Sprintf("sha256=%x", hasher.Sum(nil)))
+	w.Header().Set("Content-Digest", "sha-256=:"+base64.StdEncoding.EncodeToString(hasher.Sum(nil))+":")
 	w.Header().Set("X-Error-Count", "0")
+	// A trailer that was not declared up front: prefix its name with http.TrailerPrefix
+	w.Header().Set(http.TrailerPrefix+"X-Rows", "1")
 }
 
 func main() {
-	http.HandleFunc("/explicit", streamWithExplicitTrailer)
-	http.ListenAndServe(":8080", nil)
+	http.HandleFunc("/explicit", streamWithTrailers)
+	log.Fatal(http.ListenAndServe(":8081", nil))
 }
 </code></pre>
 
-<h2>Trailers in HTTP/2 and HTTP/3</h2>
+<pre><code class="language-bash">$ (echo -e 'GET /explicit HTTP/1.1\r\nHost: localhost:8081\r\nConnection: close\r\n\r\n'; sleep 1) | nc localhost 8081
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Trailer: Content-Digest, X-Error-Count
+Date: Mon, 30 Nov 2026 11:04:05 GMT
+Connection: close
+Transfer-Encoding: chunked
+
+13
+Streaming data here
+0
+Content-Digest: sha-256=:vXf+BC67ntu/8IzjMnVR25e1xmBv6uGqT/bCWghnjPs=:
+X-Error-Count: 0
+X-Rows: 1
+</code></pre>
 
 <p class="site-block-paragraph">
-HTTP/2 and HTTP/3 do not use chunked encoding in the same way, but they still support trailers through their frame-based protocols. In HTTP/2, trailers are sent as a HEADERS frame after the DATA frames. In HTTP/3, they are in a HEADERS frame after the final DATA frame. The semantics are the same: metadata after the body. Go's http.ResponseWriter abstracts this, so the same trailer code works across HTTP/1.1, HTTP/2, and HTTP/3 if the server supports all versions.
+Content-Digest and X-Error-Count went out as declared, and X-Rows went out through TrailerPrefix without being declared. The version first published here called its extra lines "SetTrailer" and set the Trailer header three times: once as "Digest, X-Error-Count", then each name again with Add. On the wire the Trailer header appeared three times, and each trailer was sent twice:
+</p>
+
+<pre><code class="language-bash">$ (echo -e 'GET /explicit HTTP/1.1\r\nHost: localhost:8080\r\nConnection: close\r\n\r\n'; sleep 1) | nc localhost 8080
+HTTP/1.1 200 OK
+Content-Type: application/octet-stream
+Trailer: Digest, X-Error-Count
+Trailer: Digest
+Trailer: X-Error-Count
+Date: Mon, 30 Nov 2026 11:04:00 GMT
+Connection: close
+Transfer-Encoding: chunked
+
+13
+Streaming data here
+0
+Digest: sha256=bd77fe042ebb9edbbff08ce3327551db97b5c6606feae1aa4ff6c25a08678cfb
+Digest: sha256=bd77fe042ebb9edbbff08ce3327551db97b5c6606feae1aa4ff6c25a08678cfb
+X-Error-Count: 0
+X-Error-Count: 0
+</code></pre>
+
+<h2>Trailers in HTTP/2</h2>
+
+<p class="site-block-paragraph">
+HTTP/2 does not use chunked encoding, but it still has trailers: <a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.1">RFC 9113, section 8.1</a> describes a trailer section sent after the body, in a field block of its own. The semantics are the same: metadata after the body. We tested HTTP/1.1 only.
 </p>
 
 <h2>Performance Implications</h2>
 
 <p class="site-block-paragraph">
-Trailers add minimal overhead if you are already streaming. The memory cost is negligible (a few header values). The latency impact is zero: the client does not see trailers until the body is complete anyway. However, trailers can delay the final ACK in some TCP scenarios because the server must hold the connection open until trailers are sent. For tiny trailers (a digest or count), this is irrelevant. For large metadata, consider whether you should send it upfront instead.
+Trailers add little if you are already streaming: in our example, one short line after the zero chunk. The client cannot see them until the body is complete, so anything it needs before then belongs in a header. For uploads, a server can even refuse a body before it is sent, with <a href="/handlingHttpRequest/http-100-continue-expect-header-example.html">Expect: 100-continue</a>.
 </p>
 
 <h2>Security Considerations</h2>
 
 <p class="site-block-paragraph">
-If you are using trailers for cryptographic signatures, ensure the signature is computed over the entire body. Computing a signature only over the first N bytes and sending it as a trailer defeats the purpose. Use a streaming hash algorithm (like sha256.Hash in Go) to accumulate all bytes as they are written, then sign the final digest in the trailer.
+If you are using trailers for cryptographic signatures, ensure the signature is computed over the entire body. Computing a signature only over the first N bytes and sending it as a trailer defeats the purpose. Use a streaming hash (sha256.New() in Go returns a hash.Hash you can write to as the body goes out, as the server above does), then sign the final digest in the trailer.
 </p>
 
 <p class="site-block-paragraph">
-Be aware that intermediaries may strip trailers, so do not rely on trailers as your only authentication or integrity mechanism if data must pass through untrusted proxies. Use a combination: send a preliminary digest in a regular header (if possible) and confirm it with a trailer signature. Or use TLS to prevent stripping.
+Be aware that intermediaries may strip trailers, so do not rely on trailers as your only authentication or integrity mechanism if data must pass through untrusted proxies. Use a combination: send a preliminary digest in a regular header (if possible) and confirm it with a trailer signature.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-Mistake 1: Setting trailers before reading the body on the client side. Trailers only populate after the body is consumed. Always call io.ReadAll or equivalent first.
+Mistake 1: Reading trailers before the body on the client side. In Go, resp.Trailer holds only the declared names, with nil values, until the body has been read to EOF. Call io.ReadAll or equivalent first.
 </p>
 
 <p class="site-block-paragraph">
-Mistake 2: Forgetting the Trailer header declaration. Declaring "Trailer: Digest" tells the client and intermediaries what trailers to expect. Without it, proxies may strip them.
+Mistake 2: Forgetting the Trailer header declaration. The Trailer header tells the client what to expect, and in Go a field set after the body is sent as a trailer only if it was declared or carries http.TrailerPrefix.
 </p>
 
 <p class="site-block-paragraph">
-Mistake 3: Sending trailers without chunked encoding. The chunked format is mandatory for trailers in HTTP/1.1. If you set Content-Length instead, trailers are invalid and will be ignored.
+Mistake 3: Sending trailers without chunked encoding. The chunked format is mandatory for trailers in HTTP/1.1. A body framed by Content-Length has no place for them.
 </p>
 
 <p class="site-block-paragraph">
-Mistake 4: Assuming all proxy layers support trailers. They do not. Test through your CDN and load balancer before relying on trailers in production.
+Mistake 4: Assuming all proxy layers pass trailers on. RFC 9110 says that when they cannot, the trailers are usually discarded. Test through your CDN and load balancer before relying on trailers in production.
 </p>
 
 <p class="site-block-paragraph">
@@ -406,34 +507,44 @@ Mistake 5: Sending a large volume of trailer data. Trailers should be small (che
 <h2>Relationship to Chunked Transfer Encoding</h2>
 
 <p class="site-block-paragraph">
-Trailers are an extension of chunked transfer encoding. For more details on the chunked encoding itself, including how to decode chunks manually and handle chunk extensions, see the guide on <a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">HTTP chunked transfer encoding</a>. Trailers sit at the end of the chunk sequence, after the zero-length terminating chunk.
+Trailers are an extension of chunked transfer encoding. For more details on the chunked encoding itself, including how to decode chunks manually and handle chunk extensions, see the guide on <a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">HTTP chunked transfer encoding</a>. Trailers sit at the end of the chunk sequence, after the zero-length terminating chunk. More on HTTP/1.1 framing in our <a href="/category/http/">HTTP basics</a> articles.
 </p>
 
 <h2>FAQ</h2>
 
 <h3>Do trailers work in HTTP/1.0?</h3>
-<p>No. HTTP/1.0 does not support chunked encoding or trailers. HTTP/1.1 made them optional, and HTTP/2 and HTTP/3 support them natively (though with different framing).</p>
+<p>No. HTTP/1.0 has no chunked encoding, so it has no trailers. HTTP/1.1 carries them after the last chunk, and HTTP/2 has a trailer section of its own.</p>
 
 <h3>Can I send trailers without chunked encoding?</h3>
-<p>No. The HTTP/1.1 specification ties trailers to chunked transfer encoding. Without chunks, there is no defined end-of-body boundary, so trailers are invalid.</p>
+<p>No. The HTTP/1.1 specification ties trailers to chunked transfer encoding. Without chunks there is no place for them after the body (RFC 9112, section 7.1.2).</p>
 
 <h3>What happens if a proxy strips my trailers?</h3>
 <p>The client will not see them. If trailers are critical to your application, you must either use a direct connection (no proxies), verify support with your infrastructure team, or use an alternative mechanism (regular headers, separate request).</p>
 
 <h3>Can I send trailers conditionally?</h3>
-<p>Yes. Declare "Trailer: Digest" in the response header, but only actually set w.Header().Set("Digest", ...) if the condition is met. If the trailer is missing, clients that see the Trailer declaration will not expect it. Be consistent and explicit.</p>
+<p>Yes: declare it in the Trailer header and set its value only when the condition is met. We did not test what each client does with a declared trailer that never comes, so do not let correctness depend on its absence.</p>
 
 <h3>How large can a trailer be?</h3>
-<p>There is no hard limit in the spec, but typical web servers and clients have limits around 8 KB for all headers combined (regular plus trailers). Keep trailers small: a digest, a count, a brief status code.</p>
+<p>Keep trailers small: a digest, a count, a short status. Servers and clients set their own limits on header fields, and the numbers vary by implementation; we did not measure them.</p>
 
 <h3>Can I use trailers for error messages from a streaming endpoint?</h3>
-<p>Yes. This is a common use case. If an error occurs partway through streaming, you can send trailers like "X-Stream-Error: Database connection lost". The client reads the partial body and the trailer, and understands that the stream was incomplete.</p>
+<p>Yes: declare a trailer such as X-Stream-Error, and set it if the stream fails partway, for example "X-Stream-Error: Database connection lost". The client reads the partial body and the trailer, and understands that the stream was incomplete.</p>
 
 <h3>Do trailers work with gzip compression?</h3>
-<p>Yes, but carefully. The trailers should be sent after decompression on the client side, so a gzip-compressed stream still ends with trailers. However, if you are computing a digest of the compressed bytes, declare that in a trailer (e.g., "X-Gzip-Digest"). Digest of the original uncompressed data should go in a regular header before compression, not in a trailer.</p>
+<p>Yes. Trailers come after the last chunk, whatever the body's Content-Encoding. Say which bytes a digest covers: RFC 9530's Content-Digest is computed over the actual message content, so over the compressed bytes when the content is compressed.</p>
 
 <h3>How do I debug trailers?</h3>
-<p>Use curl with -v flag: "curl -v http://localhost:8080/stream". Curl will print trailers if they are present. For raw inspection, use netcat as shown above. In Go, enable httputil.DumpResponse or log resp.Trailer after reading the body.</p>
+<p>Use nc, as shown above: it prints the trailer section after the 0 chunk. curl -v is less helpful here. In our run, curl 8.5.0 printed the Trailer header but not the trailer itself:</p>
+
+<pre><code class="language-bash">$ curl -sv http://localhost:8080/stream -o /dev/null 2&gt;&amp;1 | grep -iE 'trailer|digest|chunked'
+&lt; Trailer: Content-Digest
+&lt; Transfer-Encoding: chunked
+</code></pre>
+
+<p>In Go, log resp.Trailer after reading the body to the end.</p>
+<h2>Sources</h2>
+<p class="site-block-paragraph">The outputs above come from our own run on a GitHub Actions Linux runner in November 2026 (Ubuntu 24.04, kernel 7.0, Go 1.27.4, curl 8.5.0); the commands are shown with each result. The behavior they show is documented here:</p>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc9110#section-6.5">RFC 9110: HTTP Semantics, sections 6.5 and 6.6.2</a>: trailer fields, the Trailer header, trailers often discarded</li><li><a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1.2">RFC 9112: HTTP/1.1, section 7.1.2</a>: the trailer section after the last chunk; obsoletes RFC 7230</li><li><a href="https://www.rfc-editor.org/rfc/rfc9530">RFC 9530: Digest Fields</a>: Content-Digest; obsoletes the Digest field</li><li><a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.1">RFC 9113: HTTP/2, section 8.1</a>: a trailer section in HTTP/2</li><li><a href="https://pkg.go.dev/net/http#ResponseWriter">Go net/http: ResponseWriter</a>: two ways to set trailers; TrailerPrefix</li><li><a href="https://pkg.go.dev/net/http#Response">Go net/http: Response</a>: Trailer holds nil values until the body reaches EOF</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice</a></li><li><a href="/category/http/">Http</a></li></ul><p><a href="/category/http/">More in HTTP Requests and Authentication</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors | Code Beneath" />
 <meta name="twitter:description" content="Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "description": "Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies.", "url": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html", "inLanguage": "en-US", "dateModified": "2026-10-28", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "description": "Learn Spring Boot DeferredResult timeout exception handling with practical examples for async request handling, error management, and callback strategies.", "url": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors", "item": "https://codebeneath.com/springAlternatives/spring-boot-deferredresult-async-timeout.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,8 +47,11 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/spring-alternatives/">Spring Framework</a></nav>
 <h1 class="site-block-post-title">Spring Boot Async Request Handling with DeferredResult: Timeouts and Errors</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-10-28">October 28, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph">
+<strong>Short answer:</strong> return a DeferredResult with its own timeout, complete it from your worker thread with setResult() or setErrorResult(), and use onTimeout() to choose what a timeout returns. On Spring Boot 4.2 with Tomcat and Java 25, 20 concurrent requests that each waited 2 seconds took 4.1 s on 10 blocked Tomcat threads and 2.1 s with DeferredResult. A DeferredResult that nobody completes does not hang: Spring answered 503 Service Unavailable when its timeout passed, and after 30.7 to 30.8 s when it had no timeout of its own. Two of the four code samples first published here did not compile, and three of its claims (a hanging request, onTimeout() unable to set a result, no response when the pool rejects work) failed our tests.
+</p>
 <p class="site-block-paragraph">
 When a Spring Boot controller method needs to handle long-running operations without blocking the servlet thread, DeferredResult is your tool. Unlike blocking requests that tie up resources for seconds or minutes, a spring boot deferredresult timeout exception handling example shows how to offload work to a background thread pool and let the HTTP request suspend until that work finishes or times out. This approach keeps your servlet container responsive while still returning a response on the original HTTP connection. The challenge is managing timeouts, exceptions, and error callbacks correctly so that clients always receive an answer, whether success or failure.
 </p>
@@ -60,7 +63,27 @@ DeferredResult is a Spring MVC abstraction that allows a controller to return a 
 </p>
 
 <p class="site-block-paragraph">
-The critical difference from traditional servlet blocking is that a single servlet thread can handle many concurrent requests instead of being pinned to one request for its entire duration. If you have 20 concurrent slow requests and only 10 servlet threads, a blocking app would queue the last 10. An async app using DeferredResult can suspend all 20 and process them in parallel on a smaller number of worker threads.
+The critical difference from traditional servlet blocking is that the servlet thread is not pinned to one request for its entire duration. We sent 20 concurrent requests, each waiting 2 seconds, to Tomcat limited to 10 threads (server.tomcat.threads.max=10), with this loop:
+</p>
+
+<pre><code class="language-bash">for path in /blocking /async /async-completable-status; do
+  t0=$(date +%s.%N)
+  seq 20 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "localhost:8080$path" | sort | uniq -c
+  t1=$(date +%s.%N); awk -v a=$t0 -v b=$t1 -v p=$path 'BEGIN { printf "20 x %s: %.2f s\n", p, b - a }'
+done
+</code></pre>
+
+<pre><code class="language-bash">     20 200
+20 x /blocking: 4.07 s
+     20 200
+20 x /async: 2.08 s
+      2 200
+     18 503
+20 x /async-completable-status: 5.08 s
+</code></pre>
+
+<p class="site-block-paragraph">
+The blocking endpoint answered all 20 in 4.06 to 4.08 s over four runs, two rounds of 10. The DeferredResult endpoint handed the waits to a pool of 20 worker threads and answered in 2.07 to 2.10 s. The wait moves to your pool, it does not disappear: with fewer workers than requests, the requests queue there instead. (The third endpoint, a CompletableFuture, is discussed below; all three are in the experiment controller under "How we measured".)
 </p>
 
 <h2>Complete Working Controller with DeferredResult</h2>
@@ -69,20 +92,16 @@ The critical difference from traditional servlet blocking is that a single servl
 Below is a fully functional Spring Boot controller that demonstrates DeferredResult with timeout handling, error callback, and background task completion:
 </p>
 
-<pre><code class="language-java">
-import org.springframework.web.context.request.async.DeferredResult;
+<pre><code class="language-java">package com.example.deferred;
+
+import java.util.concurrent.TimeoutException;
+
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.scheduling.annotation.EnableAsync;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.stereotype.Service;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.Random;
+import org.springframework.web.context.request.async.DeferredResult;
 
 @RestController
-@EnableAsync
 public class AsyncController {
 
     private final LongRunningService service;
@@ -93,77 +112,85 @@ public class AsyncController {
 
     @GetMapping("/async-result")
     public DeferredResult&lt;String&gt; handleAsync() {
-        // Create a DeferredResult with 5 second timeout
+        // A DeferredResult with a 5 second timeout
         DeferredResult&lt;String&gt; deferredResult = new DeferredResult&lt;&gt;(5000L);
 
-        // Set timeout handler: called if result not set within 5 seconds
+        // Called if no result is set within 5 seconds
         deferredResult.onTimeout(() -&gt; {
+            log("onTimeout");
             deferredResult.setErrorResult(new TimeoutException("Request timed out after 5 seconds"));
         });
 
-        // Set completion handler: called when result is finally set (success or error)
-        deferredResult.onCompletion(() -&gt; {
-            System.out.println("Request completed");
-        });
+        // Called when the request is done: result, error or timeout
+        deferredResult.onCompletion(() -&gt; log("onCompletion"));
 
-        // Execute long-running task asynchronously
-        service.processLongTask(deferredResult);
+        // The work runs on the service's own thread pool
+        service.processLongTask(deferredResult, 2000);
 
-        // Return immediately, servlet thread released
+        log("controller returns");
         return deferredResult;
     }
 
     @GetMapping("/async-with-error")
-    public DeferredResult&lt;String&gt; handleAsyncWithError() {
+    public DeferredResult&lt;String&gt; handleAsyncWithError(@RequestParam(defaultValue = "1000") long delay) {
         DeferredResult&lt;String&gt; deferredResult = new DeferredResult&lt;&gt;(3000L);
 
         deferredResult.onTimeout(() -&gt; {
-            System.err.println("Timeout occurred");
+            log("onTimeout");
             deferredResult.setErrorResult("Request exceeded 3 second timeout");
         });
 
-        deferredResult.onError(throwable -&gt; {
-            System.err.println("Error in async processing: " + throwable.getMessage());
-        });
+        deferredResult.onError(throwable -&gt; log("onError: " + throwable));
 
-        service.processWithPotentialError(deferredResult);
+        service.processLongTask(deferredResult, delay);
 
         return deferredResult;
     }
+
+    static void log(String what) {
+        System.out.println(what + " on thread " + Thread.currentThread().getName());
+    }
 }
+</code></pre>
+
+<p class="site-block-paragraph">
+The work runs on the service's own pool of 20 threads:
+</p>
+
+<pre><code class="language-java">package com.example.deferred;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.async.DeferredResult;
 
 @Service
-class LongRunningService {
+public class LongRunningService {
 
-    private ExecutorService executor = Executors.newFixedThreadPool(4);
+    private final ExecutorService executor = Executors.newFixedThreadPool(20);
 
-    public void processLongTask(DeferredResult&lt;String&gt; deferredResult) {
+    public void processLongTask(DeferredResult&lt;String&gt; deferredResult, long millis) {
         executor.submit(() -&gt; {
             try {
-                // Simulate work
-                Thread.sleep(2000);
-                deferredResult.setResult("Task completed successfully");
+                Thread.sleep(millis); // simulated work
+                boolean accepted = deferredResult.setResult("Completed in " + millis + "ms");
+                AsyncController.log("setResult returned " + accepted);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 deferredResult.setErrorResult("Task interrupted: " + e.getMessage());
             }
         });
     }
 
-    public void processWithPotentialError(DeferredResult&lt;String&gt; deferredResult) {
+    public void runLater(long millis, Consumer&lt;String&gt; onDone) {
         executor.submit(() -&gt; {
             try {
-                // Simulate variable work duration
-                long delay = new Random().nextInt(5000);
-                Thread.sleep(delay);
-
-                if (delay &gt; 3500) {
-                    // Simulate failure after most of timeout has elapsed
-                    deferredResult.setErrorResult("Task failed: processing exceeded time limit");
-                } else {
-                    deferredResult.setResult("Completed in " + delay + "ms");
-                }
-            } catch (Exception e) {
-                deferredResult.setErrorResult(e.getMessage());
+                Thread.sleep(millis); // simulated work
+                onDone.accept("Completed in " + millis + "ms");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         });
     }
@@ -171,24 +198,62 @@ class LongRunningService {
 </code></pre>
 
 <p class="site-block-paragraph">
-This example creates a DeferredResult with a 5-second timeout. When a request arrives at /async-result, Spring immediately returns the DeferredResult object, releasing the servlet thread. The background task runs in a separate thread pool, sleeps for 2 seconds, then calls setResult() to complete the HTTP response. The onTimeout() callback fires if setResult() or setErrorResult() are never called within 5 seconds. The onCompletion() callback always fires when the response is finally sent to the client.
+The request, and the lines the app logged for it:
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-result'
+Completed in 2000ms
+[200 in 2.006521s]
+</code></pre>
+
+<pre><code class="language-bash">controller returns on thread http-nio-8080-exec-2
+setResult returned true on thread pool-2-thread-1
+onCompletion on thread http-nio-8080-exec-3
+</code></pre>
+
+<p class="site-block-paragraph">
+This example creates a DeferredResult with a 5-second timeout. The controller returned on one Tomcat thread, the worker called setResult() on a pool thread 2 seconds later, and onCompletion() ran on another Tomcat thread when the response was sent: no Tomcat thread waited in between. onTimeout() would fire if neither setResult() nor setErrorResult() were called within 5 seconds. The version first published here kept the service in the same file and did not compile: it created a TimeoutException without importing it ("cannot find symbol").
 </p>
 
 <h2>Handling Errors and Exceptions</h2>
 
 <p class="site-block-paragraph">
-Error handling in DeferredResult requires careful coordination. There are three ways for a DeferredResult to finish: setResult() with a success value, setErrorResult() with an error object, or a timeout. The onError() callback is invoked if an exception escapes the async processing thread (not caught and wrapped in setErrorResult()). The onTimeout() callback is your chance to provide a meaningful timeout response instead of leaving the client hanging.
+Error handling in DeferredResult requires careful coordination. There are three ways for a DeferredResult to finish: setResult() with a success value, setErrorResult() with an error object, or a timeout. onError() is not a catch-all for your worker: Spring calls it from a container thread when an error occurs while processing the async request itself. In our test a worker threw an IllegalStateException without calling setErrorResult(). onError() never ran (it logged nothing), and the client got a 503 when the 2 second timeout passed:
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/worker-throws'
+{"timestamp":"2026-11-30T11:20:43.132Z","status":503,"error":"Service Unavailable","path":"/worker-throws"}
+[503 in 2.919275s]
+</code></pre>
+
+<p class="site-block-paragraph">
+So catch exceptions in the worker and call setErrorResult() yourself. The onTimeout() callback is your chance to provide a meaningful timeout response.
 </p>
 
 <p class="site-block-paragraph">
-A common mistake is assuming setErrorResult() accepts only exceptions. It can accept any object: an error message string, an error response object, or an exception. Spring will serialize whatever you pass and return it with an HTTP 200 status (unless you configure an error view resolver). If you want HTTP 4xx or 5xx status codes, use a ResponseEntity instead:
+A common mistake is assuming setErrorResult() accepts only exceptions. It can accept any object: an error message string, an error response object, or an exception. A plain string comes back as the response body with status 200. Our /async-with-error endpoint above sets "Request exceeded 3 second timeout" in onTimeout():
 </p>
 
-<pre><code class="language-java">
-import org.springframework.http.ResponseEntity;
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-with-error?delay=1000'
+Completed in 1000ms
+[200 in 1.013346s]
+$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-with-error?delay=4000'
+Request exceeded 3 second timeout
+[200 in 3.407182s]
+</code></pre>
+
+<p class="site-block-paragraph">
+The version first published here picked a random delay of up to 5 seconds and failed the task only "if (delay &gt; 3500)", a branch no client could ever see, because the 3 second timeout had already answered. Here the delay is a request parameter, so both paths can be tried. If you want HTTP 4xx or 5xx status codes, use a ResponseEntity instead:
+</p>
+
+<pre><code class="language-java">package com.example.deferred;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.DeferredResult;
 
 @RestController
 public class AsyncErrorController {
@@ -200,37 +265,38 @@ public class AsyncErrorController {
     }
 
     @GetMapping("/async-status-codes")
-    public DeferredResult&lt;ResponseEntity&lt;String&gt;&gt; handleAsyncWithStatus() {
-        DeferredResult&lt;ResponseEntity&lt;String&gt;&gt; deferredResult = 
-            new DeferredResult&lt;&gt;(5000L);
+    public DeferredResult&lt;ResponseEntity&lt;String&gt;&gt; handleAsyncWithStatus(@RequestParam(defaultValue = "1000") long delay) {
+        DeferredResult&lt;ResponseEntity&lt;String&gt;&gt; deferredResult = new DeferredResult&lt;&gt;(3000L);
 
-        deferredResult.onTimeout(() -&gt; {
-            ResponseEntity&lt;String&gt; errorResponse = 
-                ResponseEntity.status(HttpStatus.REQUEST_TIMEOUT)
-                    .body("Request timed out after 5 seconds");
-            deferredResult.setErrorResult(errorResponse);
-        });
+        deferredResult.onTimeout(() -&gt; deferredResult.setErrorResult(
+                ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("Timed out after 3 seconds")));
 
-        deferredResult.onError(throwable -&gt; {
-            ResponseEntity&lt;String&gt; errorResponse = 
-                ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Error: " + throwable.getMessage());
-            deferredResult.setErrorResult(errorResponse);
-        });
+        deferredResult.onError(throwable -&gt; deferredResult.setErrorResult(
+                ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error: " + throwable.getMessage())));
 
-        service.processLongTask(result -&gt; {
-            deferredResult.setResult(ResponseEntity.ok(result));
-        });
+        service.runLater(delay, result -&gt; deferredResult.setResult(ResponseEntity.ok(result)));
 
         return deferredResult;
     }
 }
 </code></pre>
 
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-status-codes?delay=1000'
+Completed in 1000ms
+[200 in 1.007403s]
+$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-status-codes?delay=4000'
+Timed out after 3 seconds
+[503 in 3.979754s]
+</code></pre>
+
+<p class="site-block-paragraph">
+Within the timeout the client gets 200; after it, 503 with our message. The version first published here did not compile (it used DeferredResult without importing it, and passed a lambda where a DeferredResult was expected), and it answered a timeout with 408 Request Timeout. RFC 9110 defines 408 for a client that did not send its complete request in time, which is not what happened; 503 is also what Spring itself sends when a DeferredResult times out.
+</p>
+
 <h2>DeferredResult vs CompletableFuture</h2>
 
 <p class="site-block-paragraph">
-Spring 5+ also supports returning CompletableFuture directly from controller methods. This is often cleaner than DeferredResult because you can chain operations with thenAccept(), thenApply(), and other functional methods. However, DeferredResult gives you more explicit control over timeout and error callbacks.
+Spring MVC also accepts a CompletableFuture as a controller return value. This is often cleaner than DeferredResult because you can chain operations with thenAccept(), thenApply(), and other functional methods. However, DeferredResult gives you more explicit control over timeout and error callbacks.
 </p>
 
 <table style="border-collapse: collapse; width: 100%; margin: 20px 0;">
@@ -242,17 +308,17 @@ Spring 5+ also supports returning CompletableFuture directly from controller met
 <tr>
 <td style="border: 1px solid #ddd; padding: 12px;">Timeout handling</td>
 <td style="border: 1px solid #ddd; padding: 12px;">Explicit onTimeout() callback</td>
-<td style="border: 1px solid #ddd; padding: 12px;">completeOnTimeout() method</td>
+<td style="border: 1px solid #ddd; padding: 12px;">orTimeout() or completeOnTimeout()</td>
 </tr>
 <tr>
 <td style="border: 1px solid #ddd; padding: 12px;">Error callback</td>
-<td style="border: 1px solid #ddd; padding: 12px;">onError() for uncaught exceptions</td>
+<td style="border: 1px solid #ddd; padding: 12px;">onError() for errors in the async request, not in your worker</td>
 <td style="border: 1px solid #ddd; padding: 12px;">exceptionally() chain</td>
 </tr>
 <tr>
 <td style="border: 1px solid #ddd; padding: 12px;">Threading model</td>
 <td style="border: 1px solid #ddd; padding: 12px;">You manage the thread pool</td>
-<td style="border: 1px solid #ddd; padding: 12px;">Uses ForkJoinPool by default</td>
+<td style="border: 1px solid #ddd; padding: 12px;">The common ForkJoinPool by default (1 thread on our 2 CPU runners)</td>
 </tr>
 <tr>
 <td style="border: 1px solid #ddd; padding: 12px;">Chaining operations</td>
@@ -261,8 +327,8 @@ Spring 5+ also supports returning CompletableFuture directly from controller met
 </tr>
 <tr>
 <td style="border: 1px solid #ddd; padding: 12px;">Compatibility</td>
-<td style="border: 1px solid #ddd; padding: 12px;">Spring 3+</td>
-<td style="border: 1px solid #ddd; padding: 12px;">Spring 5+ recommended</td>
+<td style="border: 1px solid #ddd; padding: 12px;">Since Spring 3.2</td>
+<td style="border: 1px solid #ddd; padding: 12px;">Accepted too (both ran on Spring Boot 4.2)</td>
 </tr>
 </table>
 
@@ -270,74 +336,103 @@ Spring 5+ also supports returning CompletableFuture directly from controller met
 Here is the same endpoint using CompletableFuture:
 </p>
 
-<pre><code class="language-java">
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.HttpStatus;
+<pre><code class="language-java">package com.example.deferred;
+
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class AsyncCompletableFutureController {
 
-    private final LongRunningService service;
-
-    public AsyncCompletableFutureController(LongRunningService service) {
-        this.service = service;
-    }
-
     @GetMapping("/async-completable")
-    public CompletableFuture&lt;String&gt; handleAsyncCompletable() {
-        return CompletableFuture.supplyAsync(() -&gt; {
-            try {
-                Thread.sleep(2000);
-                return "Task completed successfully";
-            } catch (InterruptedException e) {
-                throw new RuntimeException("Task interrupted", e);
-            }
-        })
-        .orTimeout(5, TimeUnit.SECONDS)
-        .exceptionally(throwable -&gt; {
-            if (throwable.getCause() instanceof java.util.concurrent.TimeoutException) {
-                return "Request timed out after 5 seconds";
-            }
-            return "Error: " + throwable.getMessage();
-        });
+    public CompletableFuture&lt;String&gt; handleAsyncCompletable(@RequestParam(defaultValue = "2000") long delay) {
+        return CompletableFuture.supplyAsync(() -&gt; work(delay))
+                .orTimeout(5, TimeUnit.SECONDS)
+                .exceptionally(throwable -&gt; isTimeout(throwable)
+                        ? "Request timed out after 5 seconds"
+                        : "Error: " + throwable.getMessage());
     }
 
     @GetMapping("/async-completable-status")
-    public CompletableFuture&lt;ResponseEntity&lt;String&gt;&gt; handleAsyncCompletableWithStatus() {
-        return CompletableFuture.supplyAsync(() -&gt; {
-            try {
-                Thread.sleep(2000);
-                return ResponseEntity.ok("Task completed successfully");
-            } catch (InterruptedException e) {
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Task interrupted: " + e.getMessage());
-            }
-        })
-        .orTimeout(5, TimeUnit.SECONDS)
-        .exceptionally(throwable -&gt; {
-            if (throwable.getCause() instanceof java.util.concurrent.TimeoutException) {
-                return ResponseEntity.status(HttpStatus.REQUEST_TIMEOUT)
-                    .body("Request timed out after 5 seconds");
-            }
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Error: " + throwable.getMessage());
-        });
+    public CompletableFuture&lt;ResponseEntity&lt;String&gt;&gt; handleAsyncCompletableWithStatus(
+            @RequestParam(defaultValue = "2000") long delay) {
+        return CompletableFuture.supplyAsync(() -&gt; ResponseEntity.ok(work(delay)))
+                .orTimeout(5, TimeUnit.SECONDS)
+                .exceptionally(throwable -&gt; isTimeout(throwable)
+                        ? ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("Request timed out after 5 seconds")
+                        : ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error: " + throwable.getMessage()));
+    }
+
+    // orTimeout completes the future with the TimeoutException itself; a later stage may wrap it in a CompletionException
+    static boolean isTimeout(Throwable throwable) {
+        Throwable cause = throwable instanceof CompletionException &amp;&amp; throwable.getCause() != null
+                ? throwable.getCause() : throwable;
+        return cause instanceof TimeoutException;
+    }
+
+    static String work(long delay) {
+        AsyncController.log("supplyAsync work");
+        try {
+            Thread.sleep(delay); // simulated work
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CompletionException(e);
+        }
+        return "Task completed in " + delay + "ms";
     }
 }
 </code></pre>
 
 <p class="site-block-paragraph">
-CompletableFuture is less boilerplate when chaining operations, but it runs on the ForkJoinPool by default, which may not be optimal if you need fine-grained control over thread pool size or isolation. DeferredResult forces you to manage your own ExecutorService, which is more explicit and often better for production workloads.
+Output with 2 and 6 seconds of work, and the size of the pool the work ran on:
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-completable'
+Task completed in 2000ms
+[200 in 2.006339s]
+$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-completable?delay=6000'
+Request timed out after 5 seconds
+[200 in 5.003570s]
+$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/async-completable-status?delay=6000'
+Request timed out after 5 seconds
+[503 in 5.003516s]
+$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/cf-pool'
+cpus=2 commonPool parallelism=1
+[200 in 0.003847s]
+</code></pre>
+
+<p class="site-block-paragraph">
+Within 5 seconds both endpoints answer; after orTimeout() the first returns the timeout text with 200 and the second 503. The timeout check matters: orTimeout() completes the future with the TimeoutException itself, so the check first published here, <code>throwable.getCause() instanceof TimeoutException</code>, never matched. We ran that check unchanged with 6 seconds of work (/cf-as-published under "How we measured"):
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/cf-as-published'
+Error: null
+[200 in 5.004616s]
+</code></pre>
+
+<pre><code class="language-bash">exceptionally got java.util.concurrent.TimeoutException, cause null on thread ForkJoinPool.commonPool-delayScheduler
+</code></pre>
+
+<p class="site-block-paragraph">
+The client got "Error: null" with status 200. The fixed isTimeout() accepts the exception wrapped or not, and the status endpoint answers 503 instead of the 408 first published here.
+</p>
+
+<p class="site-block-paragraph">
+CompletableFuture is less boilerplate when chaining operations, but supplyAsync() without an executor runs on the common ForkJoinPool, and on our 2 CPU runners that pool had a parallelism of 1: every task ran on <code>ForkJoinPool.<wbr>commonPool-<wbr>worker-1</code>. In the 20-request run above, 2 requests to /async-completable-status got 200 and 18 got 503 when the 5 second timeout passed. When the work blocks, pass your own executor as supplyAsync()'s second argument. With DeferredResult you choose where the work runs, which is more explicit.
 </p>
 
 <h2>Thread Pool Configuration and Resource Management</h2>
 
 <p class="site-block-paragraph">
-A subtle gotcha: DeferredResult releases the servlet thread, but you must manage the background thread pool carefully. If you create a new thread for every request without limits, you will exhaust memory. Always use a bounded ExecutorService with a fixed thread pool or a queue-based rejection policy.
+A subtle gotcha: DeferredResult releases the servlet thread, but you must manage the background thread pool carefully. If you create a new thread for every request without limits, nothing caps the number of threads. Use a pool with a fixed number of threads, and decide what happens when its queue is full.
 </p>
 
 <pre><code class="language-java">
@@ -366,27 +461,168 @@ public class AsyncThreadPoolConfig {
 </code></pre>
 
 <p class="site-block-paragraph">
-When the queue is full and all threads are busy, the ThreadPoolExecutor will throw RejectedExecutionException. You must catch this and return an error response immediately (before the servlet thread exits), or the client will receive no response at all.
+When the queue is full and all threads are busy, ThreadPoolExecutor's default policy throws RejectedExecutionException. We sent 3 concurrent requests to an endpoint whose pool has 1 thread and a queue of 1 (/limited under "How we measured"):
+</p>
+
+<pre><code class="language-bash">$ seq 3 | xargs -P 3 -I{} curl -s -w ' [%{http_code} in %{time_total}s]\n' localhost:8080/limited
+{"timestamp":"2026-11-30T11:20:54.397Z","status":500,"error":"Internal Server Error","path":"/limited"} [500 in 0.011573s]
+done after 2000ms [200 in 2.007512s]
+done after 2000ms [200 in 4.005044s]
+</code></pre>
+
+<p class="site-block-paragraph">
+Two finished after 2.0 and 4.0 s, and the third got an HTTP 500 at once (in 7 to 12 ms over four runs), with the RejectedExecutionException in the log. So the client does get an answer, unlike what this article first said. Catch the exception and call setErrorResult() if you want a different status, such as 503.
 </p>
 
 <h2>Common Mistakes</h2>
 
 <p class="site-block-paragraph">
-One frequent error: forgetting to call setResult() or setErrorResult() on every code path. If your async task completes but never calls one of these methods, the HTTP request will eventually timeout and the client will see a timeout error, even though the backend task succeeded. This happens easily in exception handlers that catch and log but do not re-set the DeferredResult.
+One frequent error: forgetting to call setResult() or setErrorResult() on every code path. If your async task completes but never calls one of these methods, the client gets an error when the timeout passes, even though the backend task succeeded. With no onTimeout() handler, Spring raises AsyncRequestTimeoutException and answers 503 Service Unavailable; our /no-handler endpoint has a 1 second timeout:
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/no-handler'
+{"timestamp":"2026-11-30T11:20:25.138Z","status":503,"error":"Service Unavailable","path":"/no-handler"}
+[503 in 1.997156s]
+</code></pre>
+
+<p class="site-block-paragraph">
+This happens easily in exception handlers that catch and log but do not set the DeferredResult.
 </p>
 
 <p class="site-block-paragraph">
-Another mistake: assuming onTimeout() runs on the background thread. It actually runs on the Spring async dispatch thread. If you call setResult() inside onTimeout(), it will have no effect because the result has already timed out. The onTimeout() callback is your last chance to produce an error response.
+Another mistake: assuming onTimeout() runs on the background thread. It runs on a container thread, and it can set the result: the setErrorResult() calls in our onTimeout() handlers are what the clients received above. The version first published here said that a setResult() there would have no effect. What has no effect is the worker's late call, which returned false:
+</p>
+
+<pre><code class="language-bash">onTimeout on thread http-nio-8080-exec-7
+setResult returned false on thread pool-2-thread-3
+</code></pre>
+
+<p class="site-block-paragraph">
+The onTimeout() callback is your last chance to produce an error response.
 </p>
 
 <p class="site-block-paragraph">
-A third gotcha: setting the timeout too low. If your timeout is 1 second but your task genuinely takes 3 seconds, you will always timeout. Measure your actual task latency and set the timeout to a value higher than the 99th percentile, plus a safety margin.
+A third gotcha: setting the timeout too low. If your timeout is 1 second but your task genuinely takes 3 seconds, you will always timeout. Measure your actual task latency and set the timeout to a value higher than the 99th percentile, plus a safety margin. Also treat the timeout as a lower bound: in our four runs the 3 second timeouts answered after 3.1 to 4.0 s, the 2 second one after 2.9 s and the 1 second one after 2.0 s.
 </p>
 
 <h2>Integration with Security Frameworks</h2>
 
 <p class="site-block-paragraph">
-Async request handling in Spring plays well with security. Spring Security automatically propagates the SecurityContext to async threads if you configure it correctly. For token-based authentication, you may want to reference our guide on <a href="/handlingHttpRequest/token-based-security-in-web-applications.html">token-based security in web applications</a> to understand how to validate authorization headers before returning the DeferredResult. The key is that the authentication must complete before you spawn the background task, because the background thread will not have access to the servlet request context.
+Async request handling and Spring Security need one extra step. Spring Security carries the SecurityContext over to a Callable returned from a controller, but its reference says there is no automatic integration with a DeferredResult: the thread that completes it does not get the SecurityContext. Read what you need from it (the user's name, say) before you hand the work to your pool. For token-based authentication, you may want to reference our guide on <a href="/handlingHttpRequest/token-based-security-in-web-applications.html">token-based security in web applications</a> to understand how to validate authorization headers before returning the DeferredResult. The key is that the authentication must complete before you spawn the background task, because the background thread will not have access to the servlet request context.
+</p>
+
+<h2>How we measured</h2>
+
+<p class="site-block-paragraph">
+We generated a Spring Boot 4.2 project on start.spring.io (dependency: web, Java 25), added the classes above, limited Tomcat to 10 threads in application.properties (server.tomcat.threads.max=10), and ran it on four GitHub Actions Linux runners (Ubuntu 24.04, 2 vCPUs, Temurin 25.0.5.1) in November 2026. The endpoints for the experiments are in one controller:
+</p>
+
+<pre><code class="language-java">package com.example.deferred;
+
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.DeferredResult;
+
+// Endpoints for the measurements in the article, not part of the pattern itself.
+@RestController
+public class ExperimentController {
+
+    private final LongRunningService service;
+    // One worker and room for one queued task: a third concurrent request is rejected
+    private final ThreadPoolExecutor tiny =
+            new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(1));
+
+    public ExperimentController(LongRunningService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/blocking")
+    public String blocking() throws InterruptedException {
+        Thread.sleep(2000); // holds the servlet thread for 2 s
+        return "blocked 2000ms";
+    }
+
+    @GetMapping("/async")
+    public DeferredResult&lt;String&gt; async() {
+        DeferredResult&lt;String&gt; result = new DeferredResult&lt;&gt;(5000L);
+        service.processLongTask(result, 2000); // the servlet thread returns at once
+        return result;
+    }
+
+    @GetMapping("/no-handler")
+    public DeferredResult&lt;String&gt; noHandler() {
+        return new DeferredResult&lt;&gt;(1000L); // never set, and no onTimeout
+    }
+
+    @GetMapping("/never")
+    public DeferredResult&lt;String&gt; never() {
+        return new DeferredResult&lt;&gt;(); // no timeout of its own, never set
+    }
+
+    @GetMapping("/twice")
+    public DeferredResult&lt;String&gt; twice() {
+        DeferredResult&lt;String&gt; result = new DeferredResult&lt;&gt;(5000L);
+        boolean first = result.setResult("first");
+        boolean second = result.setResult("second");
+        AsyncController.log("setResult first=" + first + " second=" + second);
+        return result;
+    }
+
+    @GetMapping("/worker-throws")
+    public DeferredResult&lt;String&gt; workerThrows() {
+        DeferredResult&lt;String&gt; result = new DeferredResult&lt;&gt;(2000L);
+        result.onError(throwable -&gt; AsyncController.log("onError: " + throwable));
+        service.runLater(500, done -&gt; {
+            throw new IllegalStateException("the worker failed"); // nothing calls setErrorResult
+        });
+        return result;
+    }
+
+    @GetMapping("/cf-pool")
+    public String cfPool() {
+        return "cpus=" + Runtime.getRuntime().availableProcessors()
+                + " commonPool parallelism=" + ForkJoinPool.getCommonPoolParallelism();
+    }
+
+    // The published CompletableFuture endpoint's timeout check, with work longer than its 5 second timeout
+    @GetMapping("/cf-as-published")
+    public CompletableFuture&lt;String&gt; cfAsPublished() {
+        return CompletableFuture.supplyAsync(() -&gt; AsyncCompletableFutureController.work(6000))
+                .orTimeout(5, TimeUnit.SECONDS)
+                .exceptionally(throwable -&gt; {
+                    AsyncController.log("exceptionally got " + throwable.getClass().getName()
+                            + ", cause " + throwable.getCause());
+                    if (throwable.getCause() instanceof java.util.concurrent.TimeoutException) {
+                        return "Request timed out after 5 seconds";
+                    }
+                    return "Error: " + throwable.getMessage();
+                });
+    }
+
+    @GetMapping("/limited")
+    public DeferredResult&lt;String&gt; limited() {
+        DeferredResult&lt;String&gt; result = new DeferredResult&lt;&gt;(10000L);
+        tiny.execute(() -&gt; { // throws RejectedExecutionException when the worker and the queue are taken
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            result.setResult("done after 2000ms");
+        });
+        return result;
+    }
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+Each request ran with the curl command shown with its output. Holding a thread per request is also how the JVM compares with Go: see <a href="/nonJava/goroutines-vs-os-threads.html">goroutines vs OS threads</a>. For what Spring Boot adds on top of the Spring Framework, see <a href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot</a>.
 </p>
 
 <h2>FAQ</h2>
@@ -394,7 +630,16 @@ Async request handling in Spring plays well with security. Spring Security autom
 <h3>What is the default timeout for DeferredResult if I do not specify one?</h3>
 
 <p class="site-block-paragraph">
-If you do not provide a timeout value in the constructor, DeferredResult uses the servlet async timeout, which is typically 30 seconds but varies by application server. Always specify a timeout explicitly in your code to avoid surprises in production.
+The container's async timeout. In Spring Boot you can set it with spring.mvc.async.request-timeout; when that is not set, the server's own default applies, which is 30 seconds for Tomcat. Our /never endpoint, with no timeout of its own and never completed, got its 503 after 30.7 to 30.8 s:
+</p>
+
+<pre><code class="language-bash">$ curl -s -w '\n[%{http_code} in %{time_total}s]\n' 'localhost:8080/never'
+{"timestamp":"2026-11-30T11:21:29.131Z","status":503,"error":"Service Unavailable","path":"/never"}
+[503 in 30.732408s]
+</code></pre>
+
+<p class="site-block-paragraph">
+Always specify a timeout explicitly in your code to avoid surprises in production.
 </p>
 
 <h3>Can I use DeferredResult with reactive frameworks like Project Reactor or RxJava?</h3>
@@ -406,25 +651,67 @@ Technically yes, but it defeats the purpose. If you are already using a reactive
 <h3>Does onTimeout() prevent the response from being sent?</h3>
 
 <p class="site-block-paragraph">
-No, onTimeout() is called when the timeout expires, but the response is not automatically sent at that point. Inside onTimeout(), you must call setErrorResult() or setResult() to actually send the response. If you do not call one of these methods inside onTimeout(), the request will hang indefinitely.
+No. If nothing sets a result by the time the timeout passes, Spring answers anyway: it raises AsyncRequestTimeoutException, which is handled as a 503 by default (the /no-handler request above). Inside onTimeout() you can call setErrorResult() or setResult() to send something else. The answer first published here, that the request would hang indefinitely, did not hold in our tests.
 </p>
 
 <h3>Can I reuse the same DeferredResult object for multiple requests?</h3>
 
 <p class="site-block-paragraph">
-No, each HTTP request must have its own DeferredResult instance. Once you call setResult() or setErrorResult(), that DeferredResult is exhausted and cannot be reused.
+No, each HTTP request must have its own DeferredResult instance. Once a result is set, or the request has expired, setResult() and setErrorResult() return false.
 </p>
 
 <h3>How do I test a controller that returns DeferredResult?</h3>
 
 <p class="site-block-paragraph">
-Use MockMvc with asyncDispatch(). Call the endpoint, then call asyncDispatch() on the result to simulate the async processing completing. Example: mockMvc.perform(get("/async-result")).andExpect(request().asyncStarted()).andDo(print()).andReturn(); then MvcResult result = ... ; mockMvc.perform(asyncDispatch(result)).andExpect(status().isOk());
+Use MockMvc with asyncDispatch(): perform the request, check that async processing started, then dispatch the async result and check the response. This test passed on our runners:
+</p>
+
+<pre><code class="language-java">package com.example.deferred;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class AsyncControllerTest {
+
+    private final MockMvc mockMvc =
+            MockMvcBuilders.standaloneSetup(new AsyncController(new LongRunningService())).build();
+
+    @Test
+    void asyncResultCompletesWithTheWorkersValue() throws Exception {
+        MvcResult started = mockMvc.perform(get("/async-result"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(started))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Completed in 2000ms"));
+    }
+}
+</code></pre>
+
+<pre><code class="language-bash">$ mvn test -Dtest=AsyncControllerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.992 s -- in com.example.deferred.AsyncControllerTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+</code></pre>
+
+<p class="site-block-paragraph">
+The standalone setup needs no running server; asyncDispatch() waits for the worker's result.
 </p>
 
 <h3>What happens if I call setResult() twice?</h3>
 
 <p class="site-block-paragraph">
-The first call wins. Subsequent calls are ignored and may produce a warning in logs, depending on your Spring version. Always guard against this with a flag or by wrapping your background work in a try-catch that ensures setErrorResult() is called in the catch block.
+The first call wins and returns true; the second returns false and changes nothing. Our /twice endpoint logged "setResult first=true second=false", the client got "first", and no warning was logged. Check the return value if you need to know whether your result was used, and wrap your background work in a try-catch that calls setErrorResult() in the catch block.
 </p>
 
 <h3>Is DeferredResult the same as async servlet processing in vanilla Java?</h3>
@@ -432,6 +719,12 @@ The first call wins. Subsequent calls are ignored and may produce a warning in l
 <p class="site-block-paragraph">
 DeferredResult is Spring's abstraction layer on top of servlet 3.0+ async request handling. Under the hood, Spring calls startAsync() on the servlet request when you return a DeferredResult. Using DeferredResult instead of raw servlet APIs gives you Spring's lifecycle callbacks and error handling, which is usually worth the small abstraction overhead.
 </p>
+
+<h2>Sources</h2>
+<p class="site-block-paragraph">
+The outputs above come from our own runs on GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, 2 vCPUs, Temurin 25.0.5.1, Spring Boot 4.2.0); the commands are shown with each result. The behavior they show is documented here:
+</p>
+<ul><li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/async/DeferredResult.html">Spring Framework javadoc: DeferredResult</a>: since Spring 3.2; setResult returns false once set or expired; onTimeout and onError run on a container thread and may set the result</li><li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/async/AsyncRequestTimeoutException.html">Spring Framework javadoc: AsyncRequestTimeoutException</a>: handled as a 503 by default</li><li><a href="https://docs.spring.io/spring-security/reference/servlet/integrations/mvc.html">Spring Security: Spring MVC integration</a>: the SecurityContext for a Callable, no automatic integration with a DeferredResult</li><li><a href="https://tomcat.apache.org/tomcat-11.0-doc/config/http.html">Apache Tomcat 11: the HTTP connector</a>: asyncTimeout, 30000 ms by default</li><li><a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot application properties</a>: spring.mvc.async.request-timeout; when unset, the server's default</li><li><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.9">RFC 9110, 408 Request Timeout</a>: the server did not receive a complete request in time</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/CompletableFuture.html">Java 25: CompletableFuture</a>: async methods without an executor use ForkJoinPool.commonPool(); orTimeout completes with a TimeoutException</li><li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html">Java 25: ThreadPoolExecutor</a>: the default handler throws RejectedExecutionException</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token based security in web applications</a></li><li><a href="/category/spring-alternatives/">Spring alternatives</a></li><li><a href="/articles.html">Articles</a></li></ul><p><a href="/category/spring-alternatives/">More in Spring Framework</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>

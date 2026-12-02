@@ -7,3 +7,7 @@
 .cb-breadcrumbs,.cb-footer{font-size:1rem}.cb-footer{border-top:1px solid #777;padding:1.5rem 0}.cb-footer a{display:inline-block;margin:0 1rem .5rem 0}
 .cb-topic-nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}.cb-related{border-top:1px solid #777;padding-top:1rem}
 .cb-byline{font-size:1rem}.cb-discovery :target{scroll-margin-top:2rem}
+/* Code blocks in a plain <pre> (the article engine's): prism-tomorrow's code[class*="language-"] rule (background: none) outranked the highlight.js theme, so the code showed light grey on a white page. Give it the theme's dark background. */
+pre:not([class*="language-"])>code.hljs[class*="language-"]{background:#282c34;color:#abb2bf}
+/* Phones: a wide table scrolls sideways inside the article instead of widening the whole page. */
+@media (max-width:600px){.entry-content table{display:block;max-width:100%;overflow-x:auto}}

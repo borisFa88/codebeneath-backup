@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies | Code Beneath" />
 <meta name="twitter:description" content="Learn C++ move semantics rvalue reference example std move techniques to eliminate costly object copies and boost performance in modern C++ applications." />
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies", "name": "C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies", "description": "Learn C++ move semantics rvalue reference example std move techniques to eliminate costly object copies and boost performance in modern C++ applications.", "url": "https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html", "inLanguage": "en-US", "dateModified": "2026-11-09", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies", "name": "C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies", "description": "Learn C++ move semantics rvalue reference example std move techniques to eliminate costly object copies and boost performance in modern C++ applications.", "url": "https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html", "inLanguage": "en-US", "dateModified": "2026-11-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies", "item": "https://codebeneath.com/nonJava/cpp-move-semantics-rvalue-references.html"}]}</script>
 <link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
 <link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
@@ -47,16 +47,17 @@
 <main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
 <nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/languages/">Programming Languages</a></nav>
 <h1 class="site-block-post-title">C++ Move Semantics and Rvalue References: Avoiding Unnecessary Copies</h1>
-<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-09">November 9, 2026</time></p></div>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-11-30">November 30, 2026</time></p></div>
 <div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> an rvalue reference (T&amp;&amp;) binds to temporaries and to what std::move returns, so a move constructor can take over another object's heap buffer instead of copying it. In our test, copying a std::vector of 1,000,000 ints took a median of 60 to 135 µs on two Linux runners, and moving it 20 to 30 ns. g++ skips some copies and moves entirely (copy elision), at -O0 as well as at -O2, and return std::move(local) turns that off. A move constructor without noexcept made std::vector copy instead of move: 1,023 copies while growing to 1,000 elements.</p>
 <p class="site-block-paragraph">
-C++ copy operations are expensive. When you pass an object to a function or return it from a scope, the compiler traditionally creates a full copy: allocate memory, copy every byte, free the original. For large containers or complex objects, this wastes CPU and memory. C++ move semantics and rvalue reference example std move patterns let you transfer ownership instead of duplicating. Understanding when the compiler moves versus copies, and how to force moves with std::move, is the difference between code that scales and code that stalls. This article shows exactly how move constructors, move assignment operators, and perfect forwarding work, with runnable code you can compile and measure.
+C++ copy operations are expensive. When you pass a variable to a function by value, the compiler makes a full copy: allocate memory, copy every byte. (Returning one from a function is often free, as the copy elision section below shows.) For large containers or complex objects, this wastes CPU and memory. C++ move semantics and rvalue reference example std move patterns let you transfer ownership instead of duplicating. Understanding when the compiler moves versus copies, and how to force moves with std::move, is the difference between code that scales and code that stalls. This article shows exactly how move constructors, move assignment operators, and perfect forwarding work, with runnable code you can compile and measure.
 </p>
 
 <h2>What Are Rvalue References and Why They Matter</h2>
 
 <p class="site-block-paragraph">
-An lvalue is an object with a persistent memory address: a variable, an array element, a dereferenced pointer. An rvalue is a temporary: the result of an expression that will not be accessed again after the statement ends. In C++, & binds to lvalues. The new && operator (rvalue reference) binds to rvalues and temporaries.
+An lvalue is an object with a persistent memory address: a variable, an array element, a dereferenced pointer. An rvalue is a temporary: the result of an expression that will not be accessed again after the statement ends. In C++, & binds to lvalues. An && reference (an rvalue reference) binds to rvalues and temporaries.
 </p>
 
 <p class="site-block-paragraph">
@@ -161,7 +162,58 @@ Compile and run with:
 </code></pre>
 
 <p class="site-block-paragraph">
-The flag -fno-elide-constructors disables copy elision (discussed below) so you see every move and copy. Output shows that create_vector() triggers the move constructor, not a copy. The temporary is detected, and the heap array is transferred without allocation or memcpy.
+The flag -fno-elide-constructors turns off the copy elision the standard allows but does not require (discussed below), so you see the moves. On a GitHub Actions Linux runner (Ubuntu 24.04, g++ 13.3) it printed:
+</p>
+
+<pre><code class="language-bash">--- Creating temp and assigning ---
+Constructor(size_t)
+Move constructor
+Destructor (size: 0)
+
+--- Copy assignment ---
+Constructor(size_t)
+Copy assignment
+
+--- Move assignment ---
+Constructor(size_t)
+Constructor(size_t)
+Move constructor
+Destructor (size: 0)
+Move assignment
+Destructor (size: 0)
+
+--- Done ---
+Destructor (size: 1000)
+Destructor (size: 1000)
+Destructor (size: 1000)
+</code></pre>
+
+<p class="site-block-paragraph">
+create_vector() hands v back through the move constructor, not a copy: the heap array changes owner without an allocation or a memcpy, and the emptied v is destroyed with size 0. The third section does the same before its move assignment. Built without the flag, g++ elides those moves:
+</p>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -o vector_move_default vector_move.cpp &amp;&amp; ./vector_move_default
+--- Creating temp and assigning ---
+Constructor(size_t)
+
+--- Copy assignment ---
+Constructor(size_t)
+Copy assignment
+
+--- Move assignment ---
+Constructor(size_t)
+Constructor(size_t)
+Move assignment
+Destructor (size: 0)
+
+--- Done ---
+Destructor (size: 1000)
+Destructor (size: 1000)
+Destructor (size: 1000)
+</code></pre>
+
+<p class="site-block-paragraph">
+The first section shows only Constructor(size_t): v was built directly in v1, and nothing was moved at all.
 </p>
 
 <h2>std::move: Casting Lvalues to Rvalues</h2>
@@ -170,7 +222,8 @@ The flag -fno-elide-constructors disables copy elision (discussed below) so you 
 Sometimes you own an object (it is an lvalue) but know you will not use it again. You want to move from it, not copy. The standard library function std::move casts an lvalue to an rvalue reference, signaling to the compiler "treat this as a temporary."
 </p>
 
-<pre><code class="language-cpp">#include &lt;iostream&gt;
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
 #include &lt;utility&gt;
 #include &lt;vector&gt;
 
@@ -221,12 +274,29 @@ int main() {
 Compile and run:
 </p>
 
-<pre><code class="language-bash">g++ -std=c++17 -fno-elide-constructors -o move_demo move_demo.cpp
+<pre><code class="language-bash">g++ -std=c++17 -Wall -Wextra -fno-elide-constructors -o move_demo move_demo.cpp
 ./move_demo
 </code></pre>
 
 <p class="site-block-paragraph">
-Without std::move, b2 copies b1. With std::move, b4 steals b3's buffer. When pushing into a vector, std::move transfers ownership rather than duplicating a potentially large allocation.
+Output:
+</p>
+
+<pre><code class="language-bash">--- Without std::move ---
+Buffer constructor
+Buffer copy constructor
+
+--- With std::move ---
+Buffer constructor
+Buffer move constructor
+
+--- Push to vector ---
+Buffer constructor
+Buffer move constructor
+</code></pre>
+
+<p class="site-block-paragraph">
+Without std::move, b2 copies b1. With std::move, b4 steals b3's buffer. When pushing into a vector, std::move transfers ownership rather than duplicating a potentially large allocation. (The version first published here called std::copy without including &lt;algorithm&gt;, the header it is defined in; g++ 13 compiled it anyway. We added the include.)
 </p>
 
 <h2>Perfect Forwarding and Parameter Passing</h2>
@@ -240,40 +310,43 @@ The pattern uses a template parameter with && and std::forward:
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
 #include &lt;utility&gt;
 
 class Logger {
 public:
-    Logger(const std::string&amp; msg) {
-        std::cout &lt;&lt; "Logger copy constructor: " &lt;&lt; msg &lt;&lt; "\n";
+    explicit Logger(const std::string&amp; msg) {
+        std::cout &lt;&lt; "Logger(const std::string&amp;), copies: " &lt;&lt; msg &lt;&lt; "\n";
     }
-
-    Logger(std::string&amp;&amp; msg) {
-        std::cout &lt;&lt; "Logger move constructor: " &lt;&lt; msg &lt;&lt; "\n";
+    explicit Logger(std::string&amp;&amp; msg) {
+        std::cout &lt;&lt; "Logger(std::string&amp;&amp;), can move: " &lt;&lt; msg &lt;&lt; "\n";
     }
 };
 
-// Without perfect forwarding: binds to const Logger&amp; so always calls copy constructor
-void process_without_forwarding(const Logger&amp; log) {
-    // log is const, so Logger copy constructor is called
+// Without std::forward: a named parameter is an lvalue, so this always picks the const std::string&amp; constructor
+template &lt;typename T&gt;
+void process_without_forwarding(T&amp;&amp; msg) {
+    Logger l(msg);
 }
 
-// With perfect forwarding: preserves lvalue/rvalue-ness
+// With std::forward: an lvalue argument stays an lvalue, an rvalue argument stays an rvalue
 template &lt;typename T&gt;
-void process_with_forwarding(T&amp;&amp; log) {
-    // If T is Logger, T&amp;&amp; becomes Logger&amp;&amp; (rvalue)
-    // If T is const Logger, T&amp;&amp; becomes const Logger&amp;&amp; (const rvalue)
-    Logger l = std::forward&lt;T&gt;(log);  // Forwards the type exactly
+void process_with_forwarding(T&amp;&amp; msg) {
+    // T is std::string&amp; for an lvalue argument and std::string for an rvalue
+    Logger l(std::forward&lt;T&gt;(msg));
 }
 
 int main() {
-    std::cout &lt;&lt; "--- Calling with lvalue (variable) ---\n";
     std::string s = "hello";
+
+    std::cout &lt;&lt; "--- Without forwarding: lvalue, then rvalue ---\n";
+    process_without_forwarding(s);
+    process_without_forwarding(std::string("world"));
+
+    std::cout &lt;&lt; "\n--- With forwarding: lvalue, then rvalue ---\n";
     process_with_forwarding(s);
-    
-    std::cout &lt;&lt; "\n--- Calling with rvalue (temporary) ---\n";
     process_with_forwarding(std::string("world"));
-    
+
     return 0;
 }
 </code></pre>
@@ -282,12 +355,25 @@ int main() {
 Compile and run:
 </p>
 
-<pre><code class="language-bash">g++ -std=c++17 -fno-elide-constructors -o forwarding forwarding.cpp
+<pre><code class="language-bash">g++ -std=c++17 -Wall -Wextra -o forwarding forwarding.cpp
 ./forwarding
 </code></pre>
 
 <p class="site-block-paragraph">
-When passed an lvalue (s), the template parameter T deduces as std::string&amp;, so T&amp;&amp; collapses to std::string&amp;. When passed an rvalue (std::string("world")), T deduces as std::string, so T&amp;&amp; is std::string&amp;&amp;. std::forward preserves this distinction and passes it downstream. The Logger move constructor is called for the rvalue.
+Output:
+</p>
+
+<pre><code class="language-bash">--- Without forwarding: lvalue, then rvalue ---
+Logger(const std::string&amp;), copies: hello
+Logger(const std::string&amp;), copies: world
+
+--- With forwarding: lvalue, then rvalue ---
+Logger(const std::string&amp;), copies: hello
+Logger(std::string&amp;&amp;), can move: world
+</code></pre>
+
+<p class="site-block-paragraph">
+When passed an lvalue (s), the template parameter T deduces as std::string&amp;, so T&amp;&amp; collapses to std::string&amp;. When passed an rvalue (std::string("world")), T deduces as std::string, so T&amp;&amp; is std::string&amp;&amp;. std::forward preserves this distinction and passes it downstream, so only the rvalue reaches the std::string&amp;&amp; constructor, which may move from it. Without std::forward, msg is a named variable and so an lvalue inside the function, and both calls copy. (The version first published here called these two Logger constructors its copy and move constructors, though they take a std::string; it never called its process_without_forwarding, and g++ -Wall -Wextra warned about an unused parameter and an unused variable.)
 </p>
 
 <h2>Copy Elision and Return Value Optimization</h2>
@@ -297,7 +383,7 @@ Modern C++ compilers optimize away many copies automatically, even before move s
 </p>
 
 <p class="site-block-paragraph">
-Compile with optimizations enabled (-O2 or -O3) and copy/move operations may be elided entirely. Disable elision with -fno-elide-constructors to see what the code would do without the optimization.
+Elision does not depend on -O2 or -O3: g++ did the same at -O0 in our runs. Since C++17 some of it is required (GCC's manual: "In C++17, the compiler is required to omit these temporaries"). NRVO, returning a named local without a copy, is still up to the compiler, and -fno-elide-constructors turns it off so you can see what the code would do without it.
 </p>
 
 <pre><code class="language-cpp">#include &lt;iostream&gt;
@@ -342,7 +428,48 @@ Run with -O2:
 </code></pre>
 
 <p class="site-block-paragraph">
-With -O2, neither constructor nor destructor is called. The object is constructed in place. Remove -O2 and add -fno-elide-constructors, and you see the move constructor fire.
+Output, the same at -O2 and at -O0, on both runners:
+</p>
+
+<pre><code class="language-bash">--- With NRVO (may elide entirely) ---
+Default constructor
+
+--- With explicit std::move ---
+Default constructor
+Move constructor
+Destructor
+Destructor
+Destructor
+</code></pre>
+
+<p class="site-block-paragraph">
+create_object() prints only Default constructor: obj is built directly in a, with no copy and no move. (The first version of this article said that with -O2 neither constructor nor destructor is called. The default constructor runs, and every object is destroyed.) create_object_alt() prints a Move constructor: return std::move(obj) turns NRVO off, and g++ -Wall says so:
+</p>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -Wall -Wextra -o /dev/null elision.cpp 2&gt;&amp;1 | grep -E 'warning|error'
+elision.cpp:20:21: warning: moving a local object in a return statement prevents copy elision [-Wpessimizing-move]
+</code></pre>
+
+<p class="site-block-paragraph">
+With -fno-elide-constructors, create_object() moves too:
+</p>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -fno-elide-constructors -o elision_noelide elision.cpp &amp;&amp; ./elision_noelide
+--- With NRVO (may elide entirely) ---
+Default constructor
+Move constructor
+Destructor
+
+--- With explicit std::move ---
+Default constructor
+Move constructor
+Destructor
+Destructor
+Destructor
+</code></pre>
+
+<p class="site-block-paragraph">
+The NRVO section now has a Move constructor and a Destructor of its own: the copy elision that the flag turned off.
 </p>
 
 <h2>Comparing Copy vs Move Performance</h2>
@@ -385,7 +512,70 @@ With -O2, neither constructor nor destructor is called. The object is constructe
 </table>
 
 <p class="site-block-paragraph">
-For a Vector storing 1 million integers (4 MB), a copy constructor allocates 4 MB, then memcpys all data. A move constructor swaps two pointers (16 bytes on 64-bit systems). The speedup is not merely faster: it is a different order of magnitude, and more importantly, it reduces memory fragmentation and garbage collection pressure.
+For a Vector storing 1 million integers (4 MB), a copy constructor allocates 4 MB, then copies all of it. A move constructor copies the data pointer and the size and empties the source. We timed the same with std::vector&lt;int&gt;: 101 copies and 101 moves of 1,000,000 ints, and the median of each:
+</p>
+
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;chrono&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+// Copying a std::vector of 1,000,000 ints against moving it, 101 times each; the median of each.
+int main() {
+    using clock = std::chrono::steady_clock;
+    std::vector&lt;long long&gt; copy_ns, move_ns;
+    for (int i = 0; i &lt; 101; ++i) {
+        std::vector&lt;int&gt; src(1'000'000, i);
+        auto t0 = clock::now();
+        std::vector&lt;int&gt; copied(src);
+        auto t1 = clock::now();
+        std::vector&lt;int&gt; moved(std::move(src));
+        auto t2 = clock::now();
+        copy_ns.push_back(std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(t1 - t0).count());
+        move_ns.push_back(std::chrono::duration_cast&lt;std::chrono::nanoseconds&gt;(t2 - t1).count());
+        if (copied.size() + moved.size() != 2'000'000) {
+            return 1;  // uses both vectors, so neither can be optimized away
+        }
+    }
+    std::sort(copy_ns.begin(), copy_ns.end());
+    std::sort(move_ns.begin(), move_ns.end());
+    std::cout &lt;&lt; "copy of 1,000,000 ints: median " &lt;&lt; copy_ns[50] &lt;&lt; " ns\n";
+    std::cout &lt;&lt; "move of 1,000,000 ints: median " &lt;&lt; move_ns[50] &lt;&lt; " ns\n";
+    return 0;
+}
+</code></pre>
+
+<p class="site-block-paragraph">
+Three runs on each of two GitHub Actions runners (Ubuntu 24.04, g++ 13.3), first an AMD EPYC 9V45:
+</p>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -O2 -Wall -Wextra -o copy_vs_move copy_vs_move.cpp
+$ ./copy_vs_move &amp;&amp; ./copy_vs_move &amp;&amp; ./copy_vs_move
+copy of 1,000,000 ints: median 60184 ns
+move of 1,000,000 ints: median 20 ns
+copy of 1,000,000 ints: median 60175 ns
+move of 1,000,000 ints: median 20 ns
+copy of 1,000,000 ints: median 62529 ns
+move of 1,000,000 ints: median 20 ns
+</code></pre>
+
+<p class="site-block-paragraph">
+then an AMD EPYC 7763:
+</p>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -O2 -Wall -Wextra -o copy_vs_move copy_vs_move.cpp
+$ ./copy_vs_move &amp;&amp; ./copy_vs_move &amp;&amp; ./copy_vs_move
+copy of 1,000,000 ints: median 135262 ns
+move of 1,000,000 ints: median 30 ns
+copy of 1,000,000 ints: median 103563 ns
+move of 1,000,000 ints: median 30 ns
+copy of 1,000,000 ints: median 103794 ns
+move of 1,000,000 ints: median 30 ns
+</code></pre>
+
+<p class="site-block-paragraph">
+Copying took 60 to 135 µs, moving 20 to 30 ns: about 3,000 to 4,500 times faster. The first version of this article also said moves reduce garbage collection pressure; nothing here is garbage collected (memory is freed by destructors), so we removed that.
 </p>
 
 <h2>Common Mistakes</h2>
@@ -395,22 +585,51 @@ For a Vector storing 1 million integers (4 MB), a copy constructor allocates 4 M
 </p>
 
 <p class="site-block-paragraph">
-<strong>Mistake 2: Forgetting noexcept on move operations.</strong> Move constructors and move assignment operators should be marked noexcept. If they can throw, containers like std::vector will fall back to copying during reallocation, defeating the purpose.
+<strong>Mistake 2: Forgetting noexcept on move operations.</strong> Move constructors and move assignment operators should be marked noexcept. If they can throw, containers like std::vector will fall back to copying during reallocation, defeating the purpose. This program counts it: two element types, identical except for noexcept on the move constructor, each added to a std::vector 1,000 times.
 </p>
 
-<pre><code class="language-cpp">// WRONG: move can throw, so vector uses copy on resize
-Vector(Vector&amp;&amp; other) {
-    data = new int[other.size];  // Can throw bad_alloc
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+// Counts copies and moves while a vector grows. The only difference between the two types: noexcept.
+template &lt;bool NoExcept&gt;
+struct Item {
+    static int copies, moves;
+    Item() = default;
+    Item(const Item&amp;) { ++copies; }
+    Item(Item&amp;&amp;) noexcept(NoExcept) { ++moves; }
+};
+template &lt;bool N&gt; int Item&lt;N&gt;::copies = 0;
+template &lt;bool N&gt; int Item&lt;N&gt;::moves = 0;
+
+template &lt;bool NoExcept&gt;
+void grow(const char* name) {
+    std::vector&lt;Item&lt;NoExcept&gt;&gt; v;
+    for (int i = 0; i &lt; 1000; ++i) {
+        v.emplace_back();
+    }
+    std::cout &lt;&lt; name &lt;&lt; ": " &lt;&lt; Item&lt;NoExcept&gt;::copies &lt;&lt; " copies, " &lt;&lt; Item&lt;NoExcept&gt;::moves
+              &lt;&lt; " moves while growing to " &lt;&lt; v.size() &lt;&lt; " elements\n";
 }
 
-// RIGHT: move never throws
-Vector(Vector&amp;&amp; other) noexcept : data(other.data), size(other.size) {
-    other.data = nullptr;
+int main() {
+    grow&lt;false&gt;("move constructor without noexcept");
+    grow&lt;true&gt;("move constructor with noexcept   ");
+    return 0;
 }
 </code></pre>
 
+<pre><code class="language-bash">$ g++ -std=c++17 -Wall -Wextra -o noexcept_demo noexcept_demo.cpp &amp;&amp; ./noexcept_demo
+move constructor without noexcept: 1023 copies, 0 moves while growing to 1000 elements
+move constructor with noexcept   : 0 copies, 1023 moves while growing to 1000 elements
+</code></pre>
+
 <p class="site-block-paragraph">
-<strong>Mistake 3: Assuming a temporary is always moved.</strong> With copy elision enabled (default in optimized builds), the compiler may skip the move entirely and construct the object in place. This is correct behavior, but do not rely on move constructors running for profiling or side effects.
+Without noexcept, std::vector copied its elements when it grew: 1,023 copies and not one move. With noexcept: 1,023 moves and not one copy. Both runners printed the same. (The snippet first published here was not a program: two constructors with the same signature outside a class, and its "wrong" one allocated a new array without copying anything into it.)
+</p>
+
+<p class="site-block-paragraph">
+<strong>Mistake 3: Assuming a temporary is always moved.</strong> With copy elision (on by default in g++, at -O0 too), the compiler may skip the move entirely and construct the object in place. This is correct behavior, but do not rely on move constructors running for profiling or side effects.
 </p>
 
 <p class="site-block-paragraph">
@@ -420,11 +639,11 @@ Vector(Vector&amp;&amp; other) noexcept : data(other.data), size(other.size) {
 <h2>Move Semantics in the Standard Library</h2>
 
 <p class="site-block-paragraph">
-std::unique_ptr, std::string, std::vector, and other standard containers have move constructors and move assignment operators. Code that uses the standard library correctly automatically benefits from moves. When you push_back a temporary into a vector, it moves. When you return a local std::string, it moves or is elided. The standard library enforces that move operations are fast and marked noexcept.
+std::unique_ptr, std::string, std::vector, and other standard containers have move constructors and move assignment operators. Code that uses the standard library correctly automatically benefits from moves. When you push_back a temporary into a vector, it moves. When you return a local std::string, it moves or is elided.
 </p>
 
 <p class="site-block-paragraph">
-For a deeper look at how lower-level memory and pointer operations work, see the article on <a href="/nonJava/native-language.html">native language programming fundamentals</a>.
+For a deeper look at how lower-level memory and pointer operations work, see the articles on <a href="/nonJava/native-language.html">native language programming fundamentals</a> and on <a href="/nonJava/pointers-and-memory-c-cpp.html">pointers and memory in C and C++</a>. More in our <a href="/category/languages/">programming languages articles</a>.
 </p>
 
 <h2>FAQ</h2>
@@ -444,19 +663,48 @@ std::move unconditionally casts to rvalue reference. It says "I am done with thi
 <h3>Why mark move operations noexcept?</h3>
 
 <p class="site-block-paragraph">
-Containers like std::vector grow by reallocating. If a move operation can throw, the container cannot safely move elements during reallocation (it might leave the container in an inconsistent state). So it falls back to copying. Marking move operations noexcept tells containers that moves are safe, so they can use them during growth.
+Containers like std::vector grow by reallocating. If a move operation can throw, the container cannot safely move elements during reallocation (it might leave the container in an inconsistent state). So it falls back to copying. Marking move operations noexcept tells containers that moves are safe, so they can use them during growth. In our test above: 1,023 copies and no moves without noexcept, 1,023 moves and no copies with it.
 </p>
 
 <h3>Does copy elision mean I should never std::move?</h3>
 
 <p class="site-block-paragraph">
-No. Copy elision is a compiler optimization that happens in specific cases (returning a local variable from a function). For other cases (passing an object to a function, storing in a container), you need explicit std::move or an rvalue argument. Also, some code may be compiled without optimizations, where elision does not happen.
+No. Copy elision is a compiler optimization that happens in specific cases (returning a local variable from a function). For other cases (passing an object to a function, storing in a container), you need explicit std::move or an rvalue argument. Elision does not wait for optimization flags either: g++ elided the same moves at -O0 as at -O2 in our runs. What does prevent it is return std::move(local), which -Wall flags with -Wpessimizing-move.
 </p>
 
 <h3>Can I move from a const object?</h3>
 
 <p class="site-block-paragraph">
-No. You cannot bind a const object to an rvalue reference (Vector&amp;&amp;). You can std::move it, but that just casts the const away, and the move constructor receives a const rvalue reference, which must be treated as non-modifying. The move is pointless. Do not do this.
+You can write it, but you get a copy. std::move on a const object gives a const rvalue (const Tracker&amp;&amp;). The move constructor takes Tracker&amp;&amp;, which cannot bind to it, so the copy constructor, which takes const Tracker&amp;, runs instead. No error, and with -Wall -Wextra no warning either:
+</p>
+
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+struct Tracker {
+    Tracker() = default;
+    Tracker(const Tracker&amp;) { std::cout &lt;&lt; "copy constructor\n"; }
+    Tracker(Tracker&amp;&amp;) noexcept { std::cout &lt;&lt; "move constructor\n"; }
+};
+
+int main() {
+    Tracker a;
+    const Tracker b{};
+    Tracker x = std::move(a);  // Tracker&amp;&amp;: the move constructor takes it
+    Tracker y = std::move(b);  // const Tracker&amp;&amp;: only the copy constructor accepts it
+    (void)x;
+    (void)y;
+    return 0;
+}
+</code></pre>
+
+<pre><code class="language-bash">$ g++ -std=c++17 -Wall -Wextra -o const_move const_move.cpp &amp;&amp; ./const_move
+move constructor
+copy constructor
+</code></pre>
+
+<p class="site-block-paragraph">
+(The first version of this article said std::move casts the const away. It does not, and that is why the copy constructor runs.)
 </p>
 
 <h3>How do I test if my code is using moves?</h3>
@@ -470,6 +718,10 @@ Compile with -fno-elide-constructors to disable copy elision, so you see every o
 <p class="site-block-paragraph">
 Move operations should be noexcept if possible. If a move throws (rare, but possible if custom code in the move constructor throws), the exception propagates. Containers rely on move operations being noexcept, so an exception during move is a serious bug. Design move operations to never throw.
 </p>
+
+<h2>Sources</h2>
+<p class="site-block-paragraph">The outputs above come from our own runs on two GitHub Actions Linux runners in November 2026 (Ubuntu 24.04, g++ 13.3; AMD EPYC 9V45 and AMD EPYC 7763); the commands are shown with each result. The rules they show are documented here:</p>
+<ul><li><a href="https://gcc.gnu.org/onlinedocs/gcc/C_002b_002b-Dialect-Options.html">GCC manual: Options Controlling C++ Dialect</a>: -fno-elide-constructors; in C++17 some elision is required; -Wpessimizing-move</li><li><a href="https://en.cppreference.com/w/cpp/language/copy_elision">cppreference: Copy elision</a>: required since C++17 (a prvalue is not materialized until needed); named return value optimization (NRVO)</li><li><a href="https://en.cppreference.com/w/cpp/utility/move_if_noexcept">cppreference: std::move_if_noexcept</a>: moves only when the move constructor does not throw, for the strong exception guarantee</li><li><a href="https://en.cppreference.com/w/cpp/language/copy_constructor">cppreference: Copy constructors</a>: deleted when the class declares a move constructor or move assignment operator</li><li><a href="https://en.cppreference.com/w/cpp/utility/forward">cppreference: std::forward</a>: forwards lvalues as lvalues or as rvalues, depending on T</li><li><a href="https://en.cppreference.com/w/cpp/algorithm/copy">cppreference: std::copy</a>: defined in header &lt;algorithm&gt;</li></ul>
 </div>
 <section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/nonJava/native-language.html">Native language</a></li><li><a href="/category/languages/">Languages</a></li></ul><p><a href="/category/languages/">More in Programming Languages</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
 </main>
