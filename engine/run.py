@@ -150,6 +150,19 @@ def _sitemap_lastmod(url):
         sm.write_text(y, encoding="utf-8")
 
 
+def llms_add(url, title, meta):
+    """A lab-verified article joins llms.txt "Measured articles" (the list AI engines read), once."""
+    f = E.ROOT / "llms.txt"
+    if not f.exists():
+        return False
+    x = f.read_text(encoding="utf-8")
+    if f"({url})" in x or "\n\n## Author" not in x:
+        return False
+    line = f"- [{title}]({url}): {meta.strip().rstrip('.')}."
+    f.write_text(x.replace("\n\n## Author", "\n" + line + "\n\n## Author", 1), encoding="utf-8")
+    return True
+
+
 def _devto_url(slug):
     url = None
     if E.MANIFEST.exists():
@@ -201,6 +214,8 @@ def cmd_publish_draft(plan, slug, html_file, meta_file):
         rec["devto"] = d.get("url") if d.get("ok") else d.get("error")
         print("   dev.to:", rec["devto"])
     topic["status"] = "published"
+    url = E._url_for(topic)                         # before the runtime folders are stripped
+    rec["llms"] = llms_add(url, topic["title"], topic.get("meta_description", ""))
     for t in plan["topics"]:
         t.pop("_folder", None)
     save_plan(plan)
@@ -208,7 +223,7 @@ def cmd_publish_draft(plan, slug, html_file, meta_file):
     done = DRAFTS / "done"
     done.mkdir(exist_ok=True)
     shutil.move(str(DRAFTS / f"{slug}.json"), str(done / f"{slug}-{datetime.date.today().isoformat()}.json"))
-    print(f"PUBLISHED_URL={E._url_for(topic)}")
+    print(f"PUBLISHED_URL={url}")
 
 
 def cmd_reject_draft(plan, slug, reason_file):
