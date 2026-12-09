@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>TLS Session Resumption: Session IDs vs Session Tickets Explained | Code Beneath</title>
+<meta name="description" content="We ran a TLS session resumption example in Go and OpenSSL, comparing session ID and session ticket captures; resumed TLS 1.2 gave 5.16x and 4.93x throughput." />
+<link rel="canonical" href="https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="TLS Session Resumption: Session IDs vs Session Tickets Explained | Code Beneath" />
+<meta property="og:description" content="We ran a TLS session resumption example in Go and OpenSSL, comparing session ID and session ticket captures; resumed TLS 1.2 gave 5.16x and 4.93x throughput." />
+<meta property="og:url" content="https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="TLS Session Resumption: Session IDs vs Session Tickets Explained | Code Beneath" />
+<meta name="twitter:description" content="We ran a TLS session resumption example in Go and OpenSSL, comparing session ID and session ticket captures; resumed TLS 1.2 gave 5.16x and 4.93x throughput." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TLS Session Resumption: Session IDs vs Session Tickets Explained", "name": "TLS Session Resumption: Session IDs vs Session Tickets Explained", "description": "We ran a TLS session resumption example in Go and OpenSSL, comparing session ID and session ticket captures; resumed TLS 1.2 gave 5.16x and 4.93x throughput.", "url": "https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html", "inLanguage": "en-US", "dateModified": "2026-12-10", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TLS Session Resumption: Session IDs vs Session Tickets Explained", "item": "https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/security/">Security and Linux</a></nav>
+<h1 class="site-block-post-title">TLS Session Resumption: Session IDs vs Session Tickets Explained</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-10">December 10, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> With a session ID, the server keeps the session in its own cache and the client sends the ID back. With a session ticket, the server encrypts the session state and hands it to the client, which sends the ticket back. On our runner both TLS 1.2 mechanisms resumed: OpenSSL reported "Reused" with the same Session-ID, and Go reported DidResume true. Resumed connections ran 5.16x (session ID) and 4.93x (ticket) faster than full handshakes in connections per second. The Go server only offered tickets, and TLS 1.3 resumption ran through a pre_shared_key ticket.</p>
+
+<p class="site-block-paragraph">Everything below comes from one GitHub Actions ubuntu-24.04 runner: AMD EPYC 9V45 96-Core Processor (2 CPUs), kernel 7.0.0-1020-azure, go1.27.5, OpenSSL 3.0.13. The throughput figures are medians of 5 runs of <code>openssl s_time</code> over localhost. The Go client handshake times are single runs and are shown only as printed.</p>
+
+<h2>How TLS Session Resumption Works</h2>
+
+<p class="site-block-paragraph">Resumption lets a client that already completed one full handshake with a server skip part of the next one. For TLS 1.2 there are two ways to do it. TLS 1.2 itself (RFC 5246) defines session-ID resumption, where the server keeps state: when a ClientHello carries a non-empty session ID, RFC 5246 says the server will look in its session cache for a match. Session tickets are a separate extension, defined in RFC 5077, that moves that state to the client so the server can resume sessions without keeping per-client session state.</p>
+
+<p class="site-block-paragraph">You can see the difference in what goes over the wire. We captured a TLS 1.2 client reconnecting to an OpenSSL server that only does session IDs (more on that setup below). Stream 0 is the first connection, streams 1 to 5 are reconnects. The columns are TCP stream, handshake message types, and session_id_length:</p>
+
+<pre><code class="language-text">0	1	0
+0	2,11,12,14	32
+0	16	
+0		
+1	1	32
+1	2	32
+1		
+2	1	32
+2	2	32
+...</code></pre>
+
+<p class="site-block-paragraph">The handshake types are the numbers from the TLS 1.2 spec: 1 is ClientHello, 2 ServerHello, 11 Certificate, 12 ServerKeyExchange, 14 ServerHelloDone and 16 ClientKeyExchange. The full handshake starts with an empty session ID from the client. The server answers with a 32-byte session ID, its Certificate, ServerKeyExchange and ServerHelloDone, and the client sends ClientKeyExchange. On every reconnect the ClientHello carries the 32-byte ID, the ServerHello echoes it, and there is no Certificate, no ServerKeyExchange and no ClientKeyExchange. For a walk through the full handshake itself, see <a href="/programmerStories/tls-mtls-handshake-explained.html">TLS and mTLS Handshake Explained With a Runnable Example</a>.</p>
+
+<h2>Session IDs: Server-Side State</h2>
+
+<p class="site-block-paragraph">To get a server that offers only session IDs, we started <code>openssl s_server</code> with <code>-no_ticket</code> and reconnected with <code>s_client -reconnect</code>, which makes one full connection and then five reconnects:</p>
+
+
+<pre><code class="language-text">New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: 7F7C64634AA5540F2C335B87362D6EB5D67CACF4AD9D2FE076284FCEACB2BBA5
+Reused, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: 7F7C64634AA5540F2C335B87362D6EB5D67CACF4AD9D2FE076284FCEACB2BBA5
+Reused, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: 7F7C64634AA5540F2C335B87362D6EB5D67CACF4AD9D2FE076284FCEACB2BBA5
+...</code></pre>
+
+<p class="site-block-paragraph">The first connection is "New", the next five are "Reused", and all six show the same Session-ID. The ID is only a lookup key: the session itself stays in the server's cache, which is exactly what the RFC 5246 wording describes.</p>
+
+<h2>Session Tickets: Client-Carried State</h2>
+
+<p class="site-block-paragraph">The same OpenSSL server without <code>-no_ticket</code> issues tickets. The same <code>s_client -tls1_2 -reconnect</code> test against it looks almost identical, with one extra line:</p>
+
+<pre><code class="language-text">New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: F8D492234C3BAF02016912B1C68DF7E73B765C4344B14ABB6C4AD0EC631B5D33
+    TLS session ticket lifetime hint: 7200 (seconds)
+Reused, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384
+    Session-ID: F8D492234C3BAF02016912B1C68DF7E73B765C4344B14ABB6C4AD0EC631B5D33
+    TLS session ticket lifetime hint: 7200 (seconds)
+...</code></pre>
+
+<p class="site-block-paragraph">This OpenSSL server sent a ticket with a lifetime hint of 7200 seconds. The ticket is opaque to the client. To resume, the server has to decrypt it with its ticket key, so whoever holds that key controls which tickets are still accepted. The key rotation section below shows what happens when the key is gone.</p>
+
+<h2>Go TLS Server with Session Tickets</h2>
+
+<p class="site-block-paragraph">In our capture the Go server's TLS 1.2 ServerHello carried a zero-length session ID together with a session_ticket extension. In other words, our Go server offered ticket resumption and no session ID resumption. That is why the session-ID-only demonstration above uses OpenSSL.</p>
+
+<p class="site-block-paragraph">Here is the Go server as it ran. It sets a fixed ticket key and logs, for every request, the TLS version and whether the connection was resumed:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func main() {
+	// Session ticket key: used to encrypt/decrypt session tickets.
+	// Setting a fixed key turns off Go's automatic ticket key rotation.
+	// In production, rotate this key periodically and store it securely.
+	ticketKey := [32]byte{
+		0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+		0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+		0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+		0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20,
+	}
+
+	// TLS configuration with session tickets enabled.
+	// Go's crypto/tls server has no session-ID cache: server-side
+	// resumption is done with session tickets (TLS 1.2) or PSK tickets (TLS 1.3).
+	tlsConfig := &amp;tls.Config{
+		Certificates: []tls.Certificate{
+			mustLoadCertificate("server.crt", "server.key"),
+		},
+		SessionTicketKey: ticketKey,
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("request from %s: %s resumed=%v",
+			r.RemoteAddr, tls.VersionName(r.TLS.Version), r.TLS.DidResume)
+		fmt.Fprintf(w, "Hello over TLS, resumed=%v\n", r.TLS.DidResume)
+	})
+
+	server := &amp;http.Server{
+		Addr:      ":8443",
+		Handler:   mux,
+		TLSConfig: tlsConfig,
+	}
+
+	log.Println("TLS server listening on :8443 with session tickets enabled")
+	log.Fatal(server.ListenAndServeTLS("server.crt", "server.key"))
+}
+
+func mustLoadCertificate(certFile, keyFile string) tls.Certificate {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		log.Fatalf("Failed to load certificate: %v", err)
+	}
+	return cert
+}</code></pre>
+
+<p class="site-block-paragraph">The ticket key is hardcoded, so every ticket this server issues is encrypted with that one key until someone changes the code. The key rotation section below shows the alternative.</p>
+
+<p class="site-block-paragraph">To generate a self-signed certificate for testing:</p>
+
+<pre><code class="language-bash">openssl req -x509 -newkey rsa:2048 -keyout server.key -out server.crt -days 365 -nodes -subj "/CN=localhost"</code></pre>
+
+<h2>Go TLS Client with Session Resumption</h2>
+
+<p class="site-block-paragraph">On the client side, Go needs a <code>ClientSessionCache</code> in its <code>tls.Config</code>. The client below dials twice with the same config, reads the HTTP response in between, and prints <code>DidResume</code> for each connection. A <code>-tls12</code> flag caps the version at TLS 1.2.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/tls"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"time"
+)
+
+func main() {
+	host := flag.String("addr", "localhost:8443", "server address")
+	tls12 := flag.Bool("tls12", false, "force TLS 1.2 (default: Go negotiates TLS 1.3)")
+	gap := flag.Duration("gap", 500*time.Millisecond, "pause between the two connections")
+	flag.Parse()
+
+	// ClientSessionCache stores session tickets on the client side.
+	sessionCache := tls.NewLRUClientSessionCache(10)
+
+	tlsConfig := &amp;tls.Config{
+		ServerName:         "localhost",
+		InsecureSkipVerify: true, // Only for testing; never use in production.
+		ClientSessionCache: sessionCache,
+	}
+	if *tls12 {
+		tlsConfig.MaxVersion = tls.VersionTLS12
+	}
+
+	// First connection: full handshake.
+	fmt.Println("=== First connection (full handshake) ===")
+	start := time.Now()
+	conn1, err := tls.Dial("tcp", *host, tlsConfig)
+	if err != nil {
+		log.Fatalf("First dial failed: %v", err)
+	}
+	fmt.Printf("Handshake took: %v\n", time.Since(start))
+	defer conn1.Close()
+
+	st1 := conn1.ConnectionState()
+	fmt.Printf("Protocol version: %s\n", tls.VersionName(st1.Version))
+	fmt.Printf("Cipher suite: %s\n", tls.CipherSuiteName(st1.CipherSuite))
+	fmt.Printf("DidResume: %v\n", st1.DidResume)
+
+	// Send a simple request. Reading the response also processes the
+	// NewSessionTicket message (in TLS 1.3 it arrives after the handshake).
+	conn1.Write([]byte("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+	io.Copy(io.Discard, conn1)
+
+	fmt.Printf("\n(waiting %v)\n", *gap)
+	time.Sleep(*gap)
+
+	// Second connection: abbreviated handshake if session is resumed.
+	fmt.Println("\n=== Second connection (should reuse session) ===")
+	start = time.Now()
+	conn2, err := tls.Dial("tcp", *host, tlsConfig)
+	if err != nil {
+		log.Fatalf("Second dial failed: %v", err)
+	}
+	fmt.Printf("Handshake took: %v\n", time.Since(start))
+	defer conn2.Close()
+
+	st2 := conn2.ConnectionState()
+	fmt.Printf("Protocol version: %s\n", tls.VersionName(st2.Version))
+	fmt.Printf("Cipher suite: %s\n", tls.CipherSuiteName(st2.CipherSuite))
+	fmt.Printf("DidResume (true means abbreviated handshake): %v\n", st2.DidResume)
+
+	conn2.Write([]byte("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+	io.Copy(io.Discard, conn2)
+
+	fmt.Println("\nIf DidResume is true on the second connection, session resumption worked.")
+}</code></pre>
+
+<p class="site-block-paragraph">Note what the client does not print: a session ID. It prints DidResume, the version and the cipher; in our run the session ID bytes were visible only in the packet capture. We ran the server and both client variants:</p>
+
+<pre><code class="language-bash">go run server.go
+GODEBUG=tls13=1 go run client.go
+go run client.go -tls12</code></pre>
+
+<pre><code class="language-text">=== First connection (full handshake) ===
+Handshake took: 3.847387ms
+Protocol version: TLS 1.3
+Cipher suite: TLS_AES_128_GCM_SHA256
+DidResume: false
+
+(waiting 500ms)
+
+=== Second connection (should reuse session) ===
+Handshake took: 1.491655ms
+Protocol version: TLS 1.3
+Cipher suite: TLS_AES_128_GCM_SHA256
+DidResume (true means abbreviated handshake): true
+...
+=== First connection (full handshake) ===
+Handshake took: 5.385772ms
+Protocol version: TLS 1.2
+Cipher suite: TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+DidResume: false
+
+(waiting 500ms)
+
+=== Second connection (should reuse session) ===
+Handshake took: 882.237µs
+Protocol version: TLS 1.2
+Cipher suite: TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+DidResume (true means abbreviated handshake): true</code></pre>
+
+<p class="site-block-paragraph">Without any flags Go negotiated TLS 1.3. Both versions resumed on the second connection. With <code>GODEBUG=tls13=1</code> set, the run printed nothing beyond the program's own output, so do not count on it for a handshake trace. The server log agrees with the client:</p>
+
+<pre><code class="language-text">2026/12/09 23:08:57 request from [::1]:54576: TLS 1.3 resumed=false
+2026/12/09 23:08:58 request from [::1]:40286: TLS 1.3 resumed=true
+2026/12/09 23:08:58 request from [::1]:40294: TLS 1.2 resumed=false
+2026/12/09 23:08:58 request from [::1]:40310: TLS 1.2 resumed=true</code></pre>
+
+<h2>Comparing Session ID vs Session Ticket</h2>
+
+<table style="border-collapse: collapse; width: 100%; margin: 1.5em 0;">
+  <thead>
+    <tr style="border-bottom: 2px solid #333;">
+      <th style="text-align: left; padding: 0.75em; border-right: 1px solid #ccc;">Aspect</th>
+      <th style="text-align: left; padding: 0.75em; border-right: 1px solid #ccc;">Session ID</th>
+      <th style="text-align: left; padding: 0.75em;">Session Ticket</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr style="border-bottom: 1px solid #ddd;">
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">Where the session lives</td>
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">Server's session cache (RFC 5246)</td>
+      <td style="padding: 0.75em;">Encrypted ticket held by the client (RFC 5077)</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #ddd;">
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">What the client sends to resume</td>
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">The 32-byte ID in ClientHello (our capture)</td>
+      <td style="padding: 0.75em;">The ticket in the session_ticket extension</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #ddd;">
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">What the server needs to accept it</td>
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">The cache entry</td>
+      <td style="padding: 0.75em;">The key that encrypted the ticket</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #ddd;">
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">Go crypto/tls server in our run</td>
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">Not offered (zero-length ID in ServerHello)</td>
+      <td style="padding: 0.75em;">Offered, resumed on TLS 1.2 and 1.3</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #ddd;">
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">TLS 1.2 reuse/new throughput, OpenSSL, median of 5</td>
+      <td style="padding: 0.75em; border-right: 1px solid #ccc;">5.16x</td>
+      <td style="padding: 0.75em;">4.93x</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="site-block-paragraph">The throughput numbers come from <code>openssl s_time</code>, which opens connections one after another for the requested 3 seconds per run (it reported 4 real seconds each time, and the rates below divide by that). Each server got two cases, <code>-tls1_2 -new</code> and <code>-tls1_2 -reuse</code>, with <code>-time 3</code>:</p>
+
+<pre><code class="language-text">tls12_sessid_new: runs=[836.0, 839.5, 876.75, 838.5, 851.5] median=839.50 conn/s  -&gt; 1.191 ms/conn (sequential)
+tls12_sessid_reuse: runs=[4424.0, 4344.5, 4333.0, 4317.0, 4274.0] median=4333.00 conn/s  -&gt; 0.231 ms/conn (sequential)
+tls12_ticket_new: runs=[812.75, 820.75, 829.25, 874.25, 831.0] median=829.25 conn/s  -&gt; 1.206 ms/conn (sequential)
+tls12_ticket_reuse: runs=[4092.25, 4083.75, 4464.25, 4039.25, 4089.5] median=4089.50 conn/s  -&gt; 0.245 ms/conn (sequential)
+...
+tls12_sessid: reuse/new throughput ratio = 5.16x
+tls12_ticket: reuse/new throughput ratio = 4.93x</code></pre>
+
+<p class="site-block-paragraph">On localhost a full TLS 1.2 handshake cost 1.191 to 1.206 ms per connection and a resumed one 0.231 to 0.245 ms (medians). These are loopback numbers on one machine with no network delay in them.</p>
+
+<h2>What Changes in the Abbreviated Handshake</h2>
+
+<p class="site-block-paragraph">We captured the Go client runs on the loopback interface with tcpdump and read the capture with tshark. A compact view per TCP stream, from tshark's field output, is easier to read than the verbose dump. The columns are TCP stream, handshake types, session_id_length and extension types. Streams 0 and 1 are the TLS 1.3 client, streams 2 and 3 the TLS 1.2 client. In the extension column, 35 is session_ticket (tshark's verbose output names it), 43 is supported_versions, and 41 is pre_shared_key in the TLS 1.3 registry:</p>
+
+<pre><code class="language-text">0	1	32	0,11,35,65281,23,18,5,10,13,50,43,51,45
+0	2	32	43,51
+1	1	32	0,11,35,65281,23,18,5,10,13,50,43,51,45,41
+1	2	32	43,51,41
+2	1	32	0,11,35,65281,23,18,5,10,13,50,43
+2	2,11,12,14	0	35,65281,23,11,0
+3	1	32	0,11,35,65281,23,18,5,10,13,50,43
+3	2,4	32	35,65281,23,11</code></pre>
+
+<p class="site-block-paragraph">For TLS 1.2 (streams 2 and 3) the picture matches the OpenSSL capture. The full handshake has ServerHello, Certificate (11), ServerKeyExchange (12) and ServerHelloDone (14), and the Go server returns a zero-length session ID plus the session_ticket extension. On the resumed connection the server sends ServerHello and a NewSessionTicket (4), with no Certificate. The Go client put a 32-byte session ID in both ClientHellos, and the server echoed it on the resumed one.</p>
+
+<p class="site-block-paragraph">For TLS 1.3 (streams 0 and 1) the session ID column is 32 on both connections, resumed or not, so it tells you nothing about resumption. The verbose tshark output shows the ServerHello echoing the client's ID on the first, non-resumed connection:</p>
+
+<pre><code class="language-text">            Session ID Length: 32
+            Session ID: 0f15a1492b36641403c92b6b2f8433ff532337b2a061d04089d77e215b6b8cf7
+            Cipher Suites Length: 26
+...
+            Session ID Length: 32
+            Session ID: 0f15a1492b36641403c92b6b2f8433ff532337b2a061d04089d77e215b6b8cf7
+            Cipher Suite: TLS_AES_128_GCM_SHA256 (0x1301)</code></pre>
+
+<p class="site-block-paragraph">The marker of TLS 1.3 resumption is extension 41, pre_shared_key: it shows up in both the ClientHello and the ServerHello of stream 1, and only there.</p>
+
+<h2>Session Ticket Encryption and Key Rotation</h2>
+
+<p class="site-block-paragraph">A ticket is only useful while the server still has the key that encrypted it. In Go you manage that with <code>Config.SetSessionTicketKeys</code>: the first key in the list is used for new tickets, and all keys can be used to decrypt.</p>
+
+<p class="site-block-paragraph">The version below creates the listener with <code>tls.Listen</code> on its own config, so the <code>SetSessionTicketKeys</code> calls from the rotation goroutine go to the same config the listener uses. It keeps the current and the previous key and rotates on a configurable interval:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/rand"
+	"crypto/tls"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+)
+
+type TicketKeyManager struct {
+	mu          sync.RWMutex
+	current     [32]byte
+	previous    [32]byte
+	hasPrevious bool
+	rotated     time.Time
+}
+
+func NewTicketKeyManager() *TicketKeyManager {
+	t := &amp;TicketKeyManager{
+		rotated: time.Now(),
+	}
+	t.generateKey(&amp;t.current)
+	return t
+}
+
+func (t *TicketKeyManager) generateKey(keyPtr *[32]byte) {
+	_, err := rand.Read(keyPtr[:])
+	if err != nil {
+		log.Fatalf("Failed to generate random key: %v", err)
+	}
+}
+
+func (t *TicketKeyManager) rotate() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	t.previous = t.current
+	t.hasPrevious = true
+	t.generateKey(&amp;t.current)
+	t.rotated = time.Now()
+	log.Printf("Ticket key rotated at %v", t.rotated.Format(time.TimeOnly))
+}
+
+// keys returns the key list for tls.Config.SetSessionTicketKeys:
+// the first key encrypts new tickets, the rest only decrypt old ones.
+func (t *TicketKeyManager) keys() [][32]byte {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	if t.hasPrevious {
+		return [][32]byte{t.current, t.previous}
+	}
+	return [][32]byte{t.current}
+}
+
+func main() {
+	every := flag.Duration("every", time.Minute, "ticket key rotation interval")
+	flag.Parse()
+
+	keyMgr := NewTicketKeyManager()
+
+	tlsConfig := &amp;tls.Config{
+		Certificates: []tls.Certificate{
+			mustLoadCertificate("server.crt", "server.key"),
+		},
+	}
+	tlsConfig.SetSessionTicketKeys(keyMgr.keys())
+
+	// Rotate keys every interval (1 minute by default in this example).
+	go func() {
+		ticker := time.NewTicker(*every)
+		defer ticker.Stop()
+		for range ticker.C {
+			keyMgr.rotate()
+			tlsConfig.SetSessionTicketKeys(keyMgr.keys())
+		}
+	}()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("request: resumed=%v", r.TLS.DidResume)
+		fmt.Fprintf(w, "resumed=%v\n", r.TLS.DidResume)
+	})
+
+	// Listen with our own *tls.Config: http.Server.ListenAndServeTLS would
+	// clone the config, and later SetSessionTicketKeys calls would not reach it.
+	ln, err := tls.Listen("tcp", ":8443", tlsConfig)
+	if err != nil {
+		log.Fatalf("listen: %v", err)
+	}
+	server := &amp;http.Server{Handler: mux}
+
+	log.Printf("TLS server with key rotation every %v listening on :8443", *every)
+	log.Fatal(server.Serve(ln))
+}
+
+func mustLoadCertificate(certFile, keyFile string) tls.Certificate {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		log.Fatalf("Failed to load certificate: %v", err)
+	}
+	return cert
+}</code></pre>
+
+<p class="site-block-paragraph">We started it with a 10 second interval and ran the client three times: with the default 0.5 s gap, and twice with a 25 s gap, which spans at least two rotations so the key that encrypted the first ticket is no longer in the list.</p>
+
+<pre><code class="language-bash">go run keyrotation/main.go -every 10s
+go run client.go
+go run client.go -gap 25s
+go run client.go -tls12 -gap 25s</code></pre>
+
+<pre><code class="language-text">2026/12/09 23:09:02 TLS server with key rotation every 10s listening on :8443
+2026/12/09 23:09:03 request: resumed=false
+2026/12/09 23:09:03 request: resumed=true
+2026/12/09 23:09:03 request: resumed=false
+2026/12/09 23:09:12 Ticket key rotated at 23:09:12
+2026/12/09 23:09:22 Ticket key rotated at 23:09:22
+2026/12/09 23:09:28 request: resumed=false
+2026/12/09 23:09:28 request: resumed=false
+2026/12/09 23:09:32 Ticket key rotated at 23:09:32
+2026/12/09 23:09:42 Ticket key rotated at 23:09:42
+2026/12/09 23:09:52 Ticket key rotated at 23:09:52
+2026/12/09 23:09:53 request: resumed=false</code></pre>
+
+<p class="site-block-paragraph">With the short gap the second connection resumed. With the 25 s gap it did not, on TLS 1.3 and on TLS 1.2. The client still connected; it just did a full handshake:</p>
+
+<pre><code class="language-text">=== Second connection (should reuse session) ===
+Handshake took: 2.276004ms
+Protocol version: TLS 1.3
+Cipher suite: TLS_AES_128_GCM_SHA256
+DidResume (true means abbreviated handshake): false</code></pre>
+
+<h2>When Servers Refuse Resumption</h2>
+
+<p class="site-block-paragraph">The key rotation run above is a real server-side refusal: the client offered its ticket, the server no longer had the key, and the connection fell back to a full handshake with <code>DidResume: false</code>.</p>
+
+<p class="site-block-paragraph">The next program is different: it does not make the server refuse anything. It gives the client a session cache that stores nothing, so the client never offers a session in the first place.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"io"
+	"log"
+)
+
+// SessionRejector is a custom tls.ClientSessionCache that drops sessions.
+type SessionRejector struct{}
+
+func (s *SessionRejector) Get(sessionKey string) (*tls.ClientSessionState, bool) {
+	// Always return not found, forcing full handshake.
+	return nil, false
+}
+
+func (s *SessionRejector) Put(sessionKey string, cs *tls.ClientSessionState) {
+	// Accept the session but do not store it.
+}
+
+func main() {
+	host := "localhost:8443"
+
+	tlsConfig := &amp;tls.Config{
+		ServerName:         "localhost",
+		InsecureSkipVerify: true,
+		ClientSessionCache: &amp;SessionRejector{},
+	}
+
+	// Every dial will perform a full handshake because
+	// SessionRejector.Get() always returns false.
+	for i := 0; i &lt; 2; i++ {
+		fmt.Printf("\nConnection %d\n", i+1)
+		conn, err := tls.Dial("tcp", host, tlsConfig)
+		if err != nil {
+			log.Fatalf("Dial failed: %v", err)
+		}
+		fmt.Printf("DidResume: %v\n", conn.ConnectionState().DidResume)
+		conn.Write([]byte("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+		io.Copy(io.Discard, conn)
+		conn.Close()
+	}
+}</code></pre>
+
+<pre><code class="language-text">Connection 1
+DidResume: false
+
+Connection 2
+DidResume: false</code></pre>
+
+<p class="site-block-paragraph">Both connections were full handshakes against the same server that had just resumed sessions for the normal client. That is a client-side choice, not a refusal.</p>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph">Forgetting the client cache in Go. The Go server in our run issued tickets with no resumption-specific setup beyond the ticket key, but the client resumed only because it had a <code>ClientSessionCache</code>. The rejector client, whose cache returns nothing, did full handshakes every time.</p>
+
+<p class="site-block-paragraph">Hardcoding a ticket key and forgetting about rotation. With a fixed <code>SessionTicketKey</code>, as in <code>server.go</code>, the key in the code is the key in use. If you want tickets to stop working after a while, rotate keys the way <code>keyrotation/main.go</code> does; in our run, tickets failed once their key left the list.</p>
+
+<p class="site-block-paragraph">Measuring TLS 1.3 resumption without reading from the connection. RFC 8446 lets the server send NewSessionTicket at any time after it has received the client Finished, and in our run that mattered. <code>s_time -reuse</code> on TLS 1.3 without reading anything gave the same rate as new connections (827.00 vs 827.25 conn/s, 1.00x). With <code>-www /</code>, which reads the response, reuse ran 2.29x faster. The first number is not evidence that TLS 1.3 resumption is useless; nothing was resumed.</p>
+
+<p class="site-block-paragraph">Reading the TLS 1.3 session ID as a resumption signal. In our capture the Go client sent a 32-byte session ID on every TLS 1.3 ClientHello, resumed or not. Look for the pre_shared_key extension (41) instead.</p>
+
+<p class="site-block-paragraph">Confusing TLS session resumption with HTTP session management. TLS resumption reuses a cryptographic session between client and server. Cookies and tokens are an application-level concern; <a href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Authentication in Web Applications</a> covers that side.</p>
+
+
+<h2>TLS 1.3 Differences</h2>
+
+<p class="site-block-paragraph">RFC 8446 states that the session resumption feature of earlier TLS versions has been merged with pre-shared keys in TLS 1.3. Our capture shows that directly: the resumed TLS 1.3 connection carried the pre_shared_key extension in both hellos, while the session ID field was filled on every connection regardless.</p>
+
+<p class="site-block-paragraph">The TLS 1.3 measurements used <code>openssl s_time</code> with <code>-tls1_3</code>, <code>-new</code> or <code>-reuse</code>, <code>-time 3</code> and <code>-www /</code> (which reads the response, so the ticket arrives), median of 5 runs:</p>
+
+<pre><code class="language-text">tls13www_new: runs=[730.25, 734.5, 729.25, 737.25, 741.25] median=734.50 conn/s  -&gt; 1.361 ms/conn (sequential)
+tls13www_reuse: runs=[1680.25, 1679.0, 1675.75, 1684.25, 1668.5] median=1679.00 conn/s  -&gt; 0.596 ms/conn (sequential)
+...
+tls13www: reuse/new throughput ratio = 2.29x</code></pre>
+
+<p class="site-block-paragraph">One check did not show resumption: <code>openssl s_client -tls1_3 -reconnect</code> against the ticket server printed "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384" for all six connections. The Go client and the <code>s_time -www</code> case did resume over TLS 1.3, so if you test with <code>s_client -reconnect</code>, confirm with a second tool before concluding anything.</p>
+
+<h2>Monitoring and Debugging</h2>
+
+<p class="site-block-paragraph">The simplest production signal in Go is <code>ConnectionState().DidResume</code>, which in every run here was false on full handshakes and true on resumed ones. On the server side, <code>server.go</code> logs <code>r.TLS.DidResume</code> for each request. On the client side you can wrap the dial:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"io"
+	"log"
+)
+
+func dialWithLogging(addr string, tlsConfig *tls.Config) (*tls.Conn, error) {
+	conn, err := tls.Dial("tcp", addr, tlsConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	state := conn.ConnectionState()
+	fmt.Printf("Version: %s\n", tls.VersionName(state.Version))
+	fmt.Printf("DidResume: %v\n", state.DidResume)
+	fmt.Printf("CipherSuite: %s\n", tls.CipherSuiteName(state.CipherSuite))
+
+	return conn, nil
+}
+
+func main() {
+	cfg := &amp;tls.Config{
+		ServerName:         "localhost",
+		InsecureSkipVerify: true, // testing only
+		ClientSessionCache: tls.NewLRUClientSessionCache(10),
+	}
+	for i := 1; i &lt;= 2; i++ {
+		fmt.Printf("--- connection %d\n", i)
+		conn, err := dialWithLogging("localhost:8443", cfg)
+		if err != nil {
+			log.Fatalf("dial: %v", err)
+		}
+		conn.Write([]byte("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+		io.Copy(io.Discard, conn)
+		conn.Close()
+	}
+}</code></pre>
+
+<pre><code class="language-text">--- connection 1
+Version: TLS 1.3
+DidResume: false
+CipherSuite: TLS_AES_128_GCM_SHA256
+--- connection 2
+Version: TLS 1.3
+DidResume: true
+CipherSuite: TLS_AES_128_GCM_SHA256</code></pre>
+
+<p class="site-block-paragraph">If you need to see which mechanism was used, a capture with the tshark field query above answers it: session_id_length and the session_ticket and pre_shared_key extensions per stream. Related posts are in the <a href="/category/security/">security category</a>.</p>
+
+<h2>FAQ</h2>
+
+<h3>Can a server offer both session IDs and session tickets?</h3>
+
+<p class="site-block-paragraph">It depends on the server. Against OpenSSL's default <code>s_server</code>, <code>s_client</code> printed a Session-ID together with a ticket lifetime hint; with <code>-no_ticket</code> it resumed by session ID only. The Go crypto/tls server in our run returned a zero-length session ID on a TLS 1.2 full handshake and resumed through tickets.</p>
+
+<h3>What is the maximum lifetime of a session ID or ticket?</h3>
+
+<p class="site-block-paragraph">The OpenSSL server in our run sent a ticket lifetime hint of 7200 seconds. For TLS 1.3, RFC 8446 says servers must not use a ticket lifetime greater than 604800 seconds (7 days). In our own rotation test, a ticket stopped working once its key was dropped from the key list.</p>
+
+
+<h3>Can a client force a full handshake even if the server offers resumption?</h3>
+
+<p class="site-block-paragraph">Yes, by not offering a session. The rejector client, whose cache never returns a session, got <code>DidResume: false</code> on both connections to a server that resumed sessions for the normal client.</p>
+
+<h3>What happens if a session ticket is used multiple times?</h3>
+
+<p class="site-block-paragraph">Our run does not show a single ticket being presented over and over: on the resumed TLS 1.2 connection the Go server sent a NewSessionTicket (type 4), so a client can receive a fresh ticket on each resumption. For TLS 1.3, RFC 8446 says clients should not reuse a ticket for multiple connections, because reuse lets passive observers correlate connections.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc5246.html">RFC 5246: The Transport Layer Security (TLS) Protocol Version 1.2</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc5077.html">RFC 5077: Transport Layer Security (TLS) Session Resumption without Server-Side State</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc8446.html">RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3</a></li><li><a href="https://pkg.go.dev/crypto/tls">tls package - crypto/tls - Go Packages</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/programmerStories/tls-mtls-handshake-explained.html">TLS and mTLS Handshake Explained With a Runnable Example</a></li><li><a href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Authentication in Web Applications</a></li></ul><p><a href="/category/security/">More in Security and Linux</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>
