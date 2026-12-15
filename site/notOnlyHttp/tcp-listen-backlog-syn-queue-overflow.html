@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up | Code Beneath</title>
+<meta name="description" content="With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran." />
+<link rel="canonical" href="https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up | Code Beneath" />
+<meta property="og:description" content="With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran." />
+<meta property="og:url" content="https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up | Code Beneath" />
+<meta name="twitter:description" content="With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up", "name": "TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up", "description": "With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran.", "url": "https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html", "inLanguage": "en-US", "dateModified": "2026-12-15", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up", "item": "https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
+<h1 class="site-block-post-title">TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-15">December 15, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> In our run, the queue that overflowed was the accept queue (connections that finished the handshake but were not yet accepted), not the SYN_RECV queue. Against a Go server that calls accept() once every 5 seconds, all 50 of 50 client dials succeeded when somaxconn was 2048. The server accepted one of them, and the rest waited in the accept queue. With somaxconn lowered to 8, only 10 got through, and 40 dials failed with <code>i/o timeout</code>. The server printed no error, and the kernel counters ListenOverflows and ListenDrops each rose by 80.</p>
+
+<p class="site-block-paragraph">Everything below comes from one run of our script on a GitHub Actions ubuntu-24.04 runner (AMD EPYC 7763 64-Core Processor, kernel 7.0.0-1020-azure, go1.27.5, gcc 13.3.0, Python 3.12.3). We ran the script once. Within that run, the Go demo at somaxconn 2048 and the C server each ran twice (before and after the tuning steps), and each overflow scenario ran once.</p>
+
+<h2>The Two Queues Behind Every Listen Socket</h2>
+
+<p class="site-block-paragraph">On Linux, a listening TCP socket has two limits. The listen(2) man page says the backlog argument "specifies the queue length for completely established sockets waiting to be accepted, instead of the number of incomplete connection requests". This is the accept queue: connections whose three-way handshake is done and that wait for your code to call accept().</p>
+
+<p class="site-block-paragraph">Half-open connections, where the server has answered a SYN but has not yet received the client's final ACK, have a separate limit. The kernel's ip-sysctl documentation describes <code>tcp_max_syn_backlog</code> as the maximal number of remembered connection requests in SYN_RECV state that have not yet been acknowledged by the client.</p>
+
+<p class="site-block-paragraph">The number you pass to listen() is capped by <code>net.core.somaxconn</code>; the C server further down shows that cap on our runner. listen(2) says that since Linux 5.4 the default for somaxconn is 4096. Our runner did not use the kernel default. Its image sets both values in /etc/sysctl.conf:</p>
+
+<pre><code class="language-bash">cat /proc/sys/net/core/somaxconn
+cat /proc/sys/net/ipv4/tcp_max_syn_backlog</code></pre>
+
+<pre><code class="language-text">2048
+2048
+...
+/etc/sysctl.conf:net.core.somaxconn = 2048
+/etc/sysctl.conf:net.ipv4.tcp_max_syn_backlog = 2048
+/etc/sysctl.conf:net.core.somaxconn = 2048
+/etc/sysctl.conf:net.ipv4.tcp_max_syn_backlog = 2048</code></pre>
+
+<p class="site-block-paragraph">The file already held each line twice before we changed anything. So check your own machine before you trust any "typical default" for these values.</p>
+
+<h2>Why This Matters: What a Full Accept Queue Looks Like</h2>
+
+<p class="site-block-paragraph">When the accept queue overflowed in our run, no side got a clear error. The Go clients did not get "connection refused". Their dials ran into the 2 second timeout and returned <code>dial tcp 127.0.0.1:9999: i/o timeout</code>. The Python clients reported <code>timed out</code>. The Go server's own output showed one accepted connection and nothing else, so nothing in the application logs pointed to 40 lost clients.</p>
+
+<p class="site-block-paragraph">The behaviour depends on a sysctl. tcp(7) describes <code>tcp_abort_on_overflow</code> with this sentence: "Enable resetting connections if the listening service is too slow and unable to keep up and accept them." On our runner it was off:</p>
+
+<pre><code class="language-text">##### tcp_abort_on_overflow (0 = drop silently, 1 = send RST on accept-queue overflow)
+0</code></pre>
+
+<p class="site-block-paragraph">With it at 0, the failed clients in our run saw timeouts. We did not run with it set to 1.</p>
+
+<h2>Measuring the Backlog with ss, netstat and nstat</h2>
+
+<p class="site-block-paragraph">To list listening sockets:</p>
+
+<pre><code class="language-bash">netstat -an | grep LISTEN
+sudo ss -tlnp | grep LISTEN</code></pre>
+
+<p class="site-block-paragraph">netstat (from the net-tools package, which we installed) prints 0 in both queue columns for our listener. ss is more useful. While our Go server listened with somaxconn at 2048, its line read:</p>
+
+<pre><code class="language-text">LISTEN 0      2048       127.0.0.1:9999      0.0.0.0:*    users:(("server_bin",pid=4733,fd=4))     </code></pre>
+
+<p class="site-block-paragraph">For a listening socket, the Send-Q column tracked the backlog the kernel applied in every case we ran: 2048, 8, 128 and 1024, always matching min(requested backlog, somaxconn). The Recv-Q column rose while connections were waiting. Two seconds into the 50-client run it showed 39:</p>
+
+<pre><code class="language-bash">ss -ltn '( sport = :9999 )'</code></pre>
+
+<pre><code class="language-text">State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 39     2048       127.0.0.1:9999      0.0.0.0:*          </code></pre>
+
+<p class="site-block-paragraph">Recv-Q 39 is consistent with the client pattern. After 2 seconds at one dial per 50 ms, about 40 dials had been made. The server had accepted one of them and was sleeping.</p>
+
+<p class="site-block-paragraph">A tempting command is <code>cat /proc/net/netstat | grep TCPListenDrops</code>, but TCPListenDrops is not a field name. On our runner it matched nothing:</p>
+
+<pre><code class="language-text">grep exit code: 1</code></pre>
+
+<p class="site-block-paragraph">Listing the TcpExt header fields that contain "Listen" gave ListenOverflows, ListenDrops and TCPFastOpenListenOverflow. The counters are <code>ListenOverflows</code> and <code>ListenDrops</code> in the TcpExt line. nstat shows them with a <code>TcpExt</code> prefix:</p>
+
+<pre><code class="language-bash">nstat -az TcpExtListenOverflows TcpExtListenDrops</code></pre>
+
+<pre><code class="language-text">#kernel
+TcpExtListenOverflows           26                 0.0
+TcpExtListenDrops               26                 0.0</code></pre>
+
+<p class="site-block-paragraph">Both counters were already at 26 before any of our programs ran. We do not know what caused those 26, so the useful number is the change across a test, not the absolute value. Also note that the counter does not count failed clients. In the Go overflow run, 40 clients failed and the counters rose by 80. In the Python run, 5 failed and the counters rose by 13.</p>
+
+<h2>Runnable Example: Server and Client Demonstrating Backlog Exhaustion</h2>
+
+<p class="site-block-paragraph">The Go server below accepts one connection, sleeps 5 seconds, closes it, and repeats. It uses plain <code>net.Listen</code> and sets no backlog itself.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"log"
+	"net"
+	"time"
+)
+
+func main() {
+	listener, err := net.Listen("tcp", "127.0.0.1:9999")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer listener.Close()
+	fmt.Println("Server listening on 127.0.0.1:9999")
+
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			log.Println("Accept error:", err)
+			continue
+		}
+		fmt.Printf("Accepted connection from %s\n", conn.RemoteAddr())
+		time.Sleep(5 * time.Second)
+		conn.Close()
+	}
+}</code></pre>
+
+<p class="site-block-paragraph">The client starts 50 dials, 50 ms apart, each with a 2 second timeout:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"net"
+	"sync"
+	"time"
+)
+
+func main() {
+	var wg sync.WaitGroup
+	successCount := 0
+	failCount := 0
+	var mu sync.Mutex
+
+	for i := 0; i &lt; 50; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			conn, err := net.DialTimeout("tcp", "127.0.0.1:9999", 2*time.Second)
+			mu.Lock()
+			if err != nil {
+				failCount++
+				fmt.Printf("Client %d: failed to connect: %v\n", id, err)
+			} else {
+				successCount++
+				fmt.Printf("Client %d: connected successfully\n", id)
+				conn.Close()
+			}
+			mu.Unlock()
+		}(i)
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	wg.Wait()
+	mu.Lock()
+	fmt.Printf("\nResults: %d succeeded, %d failed\n", successCount, failCount)
+	mu.Unlock()
+}</code></pre>
+
+<pre><code class="language-bash">go build -o server_bin server/main.go
+go build -o client_bin client/main.go
+./server_bin
+./client_bin</code></pre>
+
+<p class="site-block-paragraph">With the runner's somaxconn of 2048, Go's listener got a backlog of 2048 (Send-Q above). Fifty connections cannot fill a 2048-entry queue, and none did:</p>
+
+<pre><code class="language-text">Client 0: connected successfully
+Client 1: connected successfully
+...
+Client 49: connected successfully
+
+Results: 50 succeeded, 0 failed
+##### Go demo (default-sysctl): ListenDrops / ListenOverflows before, after, difference
+ListenDrops before=26 after=26 delta=0
+ListenOverflows before=26 after=26 delta=0</code></pre>
+
+<p class="site-block-paragraph">To make the same programs overflow, we lowered somaxconn to 8:</p>
+
+<pre><code class="language-bash">sudo sysctl -w net.core.somaxconn=8</code></pre>
+
+<p class="site-block-paragraph">The Go listener's Send-Q followed it to 8. During the client run, Recv-Q reached 9, one more than the limit:</p>
+
+<pre><code class="language-text">State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 9      8          127.0.0.1:9999      0.0.0.0:*          
+client exit code: 0
+Client 0: connected successfully
+...
+Client 9: connected successfully
+Client 10: failed to connect: dial tcp 127.0.0.1:9999: i/o timeout
+Client 11: failed to connect: dial tcp 127.0.0.1:9999: i/o timeout
+...
+Client 49: failed to connect: dial tcp 127.0.0.1:9999: i/o timeout
+
+Results: 10 succeeded, 40 failed
+##### Go demo (somaxconn-8): ListenDrops / ListenOverflows before, after, difference
+ListenDrops before=26 after=106 delta=80
+ListenOverflows before=26 after=106 delta=80
+##### Go demo (somaxconn-8): stop server, show its output
+Server listening on 127.0.0.1:9999
+Accepted connection from 127.0.0.1:41082</code></pre>
+
+<p class="site-block-paragraph">The ten successes are the one connection the server accepted plus the nine that sat in the queue. Every later dial timed out. The server's output contains no trace of the 40 failures.</p>
+
+<p class="site-block-paragraph">The Python version sets the backlog itself, with <code>listen(5)</code>. It accepts a connection every 2 seconds, while 20 clients connect one after another, 300 ms apart, each with a 2 second timeout:</p>
+
+<pre><code class="language-python">import socket
+import time
+import threading
+
+def server():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(('127.0.0.1', 9998))
+    sock.listen(5)
+    print("Server listening on 127.0.0.1:9998 with backlog=5")
+    
+    for i in range(50):
+        try:
+            conn, addr = sock.accept()
+            print(f"Accepted connection {i+1} from {addr}")
+            time.sleep(2)
+            conn.close()
+        except Exception as e:
+            print(f"Accept error: {e}")
+    sock.close()
+
+def client_connect(client_id):
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(2)
+        sock.connect(('127.0.0.1', 9998))
+        print(f"Client {client_id}: connected")
+        sock.close()
+        return True
+    except Exception as e:
+        print(f"Client {client_id}: failed - {e}")
+        return False
+
+server_thread = threading.Thread(target=server, daemon=True)
+server_thread.start()
+
+time.sleep(1)
+
+success = 0
+failed = 0
+for i in range(20):
+    if client_connect(i):
+        success += 1
+    else:
+        failed += 1
+    time.sleep(0.3)
+
+time.sleep(10)
+print(f"\nResults: {success} connected, {failed} failed")</code></pre>
+
+<pre><code class="language-bash">python3 -u backlog_demo.py</code></pre>
+
+<p class="site-block-paragraph">We ran it with somaxconn at 128, so the backlog of 5 was the smaller limit:</p>
+
+<pre><code class="language-text">Server listening on 127.0.0.1:9998 with backlog=5
+Client 0: connectedAccepted connection 1 from ('127.0.0.1', 57792)
+
+Client 1: connected
+Client 2: connected
+Client 3: connected
+Client 4: connected
+Client 5: connected
+Client 6: connected
+Accepted connection 2 from ('127.0.0.1', 57804)
+Client 7: connected
+Accepted connection 3 from ('127.0.0.1', 57816)
+Client 8: failed - timed out
+Client 9: connected
+...
+Client 19: failed - timed out
+...
+Accepted connection 15 from ('127.0.0.1', 40580)
+
+Results: 15 connected, 5 failed
+ListenDrops before=106 after=119 delta=13
+ListenOverflows before=106 after=119 delta=13</code></pre>
+
+<p class="site-block-paragraph">Clients 0 to 7 connected before the first failure. The log prints "Accepted connection 3" before "Client 8: failed", but only because the failure line appears after the 2 second timeout. When client 8 dialed, the server had accepted two connections, so six were waiting in the queue: one more than the backlog of 5, the same pattern as Recv-Q 9 against a limit of 8 in the Go run. After that, failures came at clients 8, 11, 13, 16 and 19, as the server freed one slot every 2 seconds. All five failures were timeouts, not refusals.</p>
+
+<h2>Tuning the Backlog: The /proc Knobs</h2>
+
+<p class="site-block-paragraph">To raise both limits on a running system, write to /proc as root:</p>
+
+<pre><code class="language-bash">echo 2048 | sudo tee /proc/sys/net/core/somaxconn
+echo 2048 | sudo tee /proc/sys/net/ipv4/tcp_max_syn_backlog</code></pre>
+
+<p class="site-block-paragraph">To put the values in a config file and load it, one way is to append them to /etc/sysctl.conf and run <code>sysctl -p</code>. sysctl(8) describes <code>-p</code> as loading settings "from the file specified or /etc/sysctl.conf if none given".</p>
+
+<pre><code class="language-bash">echo "net.core.somaxconn = 2048" | sudo tee -a /etc/sysctl.conf
+echo "net.ipv4.tcp_max_syn_backlog = 2048" | sudo tee -a /etc/sysctl.conf
+sudo sysctl -p</code></pre>
+
+<p class="site-block-paragraph">On our runner the file already held two copies of each line, so appending added a third. <code>sysctl -p</code> then printed the somaxconn and tcp_max_syn_backlog settings three times each, next to the image's other settings:</p>
+
+<pre><code class="language-text">vm.max_map_count = 262144
+fs.inotify.max_user_watches = 655360
+fs.inotify.max_user_instances = 1280
+vm.mmap_rnd_bits = 28</code></pre>
+
+<p class="site-block-paragraph">Check the file with grep before appending, or keep your settings in one file that you overwrite rather than append to.</p>
+
+<p class="site-block-paragraph">The somaxconn cap also applies to the backlog you request in code. The C server below calls <code>listen(sock, 1024)</code>:</p>
+
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;unistd.h&gt;
+
+int main() {
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock &lt; 0) {
+        perror("socket");
+        return 1;
+    }
+    
+    int reuse = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, sizeof(reuse));
+    
+    struct sockaddr_in addr;
+    memset(&amp;addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(9997);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    
+    if (bind(sock, (struct sockaddr *)&amp;addr, sizeof(addr)) &lt; 0) {
+        perror("bind");
+        return 1;
+    }
+    
+    int backlog = 1024;
+    if (listen(sock, backlog) &lt; 0) {
+        perror("listen");
+        return 1;
+    }
+    
+    printf("C server listening on 127.0.0.1:9997 with backlog=%d\n", backlog);
+    
+    for (int i = 0; i &lt; 100; i++) {
+        struct sockaddr_in client;
+        socklen_t clientlen = sizeof(client);
+        int clientsock = accept(sock, (struct sockaddr *)&amp;client, &amp;clientlen);
+        if (clientsock &lt; 0) {
+            perror("accept");
+            continue;
+        }
+        printf("Accepted connection %d\n", i + 1);
+        sleep(1);
+        close(clientsock);
+    }
+    
+    close(sock);
+    return 0;
+}</code></pre>
+
+<pre><code class="language-bash">gcc -O2 -Wall -o c_server server.c
+./c_server
+ss -ltn '( sport = :9997 )'</code></pre>
+
+<p class="site-block-paragraph">With somaxconn at 128, the program still printed <code>backlog=1024</code>, but the kernel applied 128:</p>
+
+<pre><code class="language-text">State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      128        127.0.0.1:9997      0.0.0.0:*          
+...
+C server listening on 127.0.0.1:9997 with backlog=1024</code></pre>
+
+<p class="site-block-paragraph">After raising somaxconn to 2048, the same binary got the 1024 it asked for:</p>
+
+<pre><code class="language-text">State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      1024       127.0.0.1:9997      0.0.0.0:*          </code></pre>
+
+<p class="site-block-paragraph">We did not run a client against the C server. The run only shows the effective backlog. Back at somaxconn 2048, the Go demo again connected all 50 clients, and the counters did not move (119 before and after).</p>
+
+<h2>Understanding SYN Cookies and tcp_syncookies</h2>
+
+<p class="site-block-paragraph">SYN cookies concern the other queue, the half-open SYN_RECV one. The kernel's ip-sysctl documentation says that with <code>tcp_syncookies</code> enabled, the kernel will "Send out syncookies when the syn backlog queue of a socket overflows". On our runner the setting was 1:</p>
+
+<pre><code class="language-bash">cat /proc/sys/net/ipv4/tcp_syncookies</code></pre>
+
+<pre><code class="language-text">1</code></pre>
+
+<p class="site-block-paragraph">None of our tests filled the SYN queue. Every client completed or attempted a normal handshake on loopback, and nothing sent a flood of SYNs. So this run says nothing about how SYN cookies behave under load.</p>
+
+<h2>Relationship to Other Socket Tuning</h2>
+
+<p class="site-block-paragraph">The backlog only covers connections that have not been accepted yet. Once your code holds a connection, closing it cleanly is a separate problem. See <a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss</a>. If your clients reuse connections, <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP Keep-Alive and Connection Pooling, Measured</a> covers how keep-alive and pooling behave. For tracing failing system calls, see <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</a>. More socket-level articles are collected under <a href="/category/not-only-http/">Not Only HTTP</a>.</p>
+
+<p class="site-block-paragraph">This run tested only TCP. For UDP, <a href="/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html">UDP Receive Buffer Overflow: Dropping Packets at the OS Level</a> covers datagrams dropped when the receive buffer fills. For basic server code in both protocols, see <a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a>.</p>
+
+<h2>Comparison Table: Queue Sizes at Each Stage</h2>
+
+<table>
+<tr><th>Queue</th><th>Holds</th><th>Limit</th><th>On our runner</th><th>What we saw when full</th></tr>
+<tr><td>SYN queue</td><td>Half-open connections (SYN_RECV)</td><td>tcp_max_syn_backlog; SYN cookies when it overflows (tcp_syncookies)</td><td>2048, syncookies 1</td><td>Not filled in this run</td></tr>
+<tr><td>Accept queue</td><td>Completed handshakes waiting for accept()</td><td>min(listen backlog, somaxconn)</td><td>somaxconn 2048 by image config</td><td>Client dials timed out; ListenOverflows and ListenDrops rose; server logged no error</td></tr>
+<tr><td>Accepted</td><td>Connection returned by accept()</td><td>Your code</td><td>n/a</td><td>n/a</td></tr>
+</table>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph"><strong>Trusting the number in your listen() call.</strong> Our C server asked for 1024 and printed 1024, but got 128 while somaxconn was 128. Check Send-Q in <code>ss -ltn</code> to see what the kernel actually applied.</p>
+
+<p class="site-block-paragraph"><strong>Grepping for a counter that does not exist.</strong> <code>grep TCPListenDrops /proc/net/netstat</code> matched nothing on our runner. The fields are ListenOverflows and ListenDrops (TcpExtListenOverflows and TcpExtListenDrops in nstat). A monitor that greps the wrong name reports nothing forever.</p>
+
+<p class="site-block-paragraph"><strong>Reading the counter as a number of lost clients.</strong> 40 failed Go clients moved the counters by 80, and 5 failed Python clients moved them by 13. Treat any increase as a sign of overflow, not as a client count.</p>
+
+<p class="site-block-paragraph"><strong>Expecting "connection refused".</strong> With tcp_abort_on_overflow at 0, our failing clients got timeouts. If you only alert on refused connections, you miss this failure.</p>
+
+<p class="site-block-paragraph"><strong>Testing with fewer connections than the queue holds.</strong> The 50-client Go demo could not overflow a backlog of 2048 and reported 50 of 50 successes. A load test only tells you something if its burst is larger than the effective backlog.</p>
+
+<p class="site-block-paragraph"><strong>Appending to /etc/sysctl.conf blindly.</strong> On our runner the lines were already there twice, and our append added a third copy.</p>
+
+<h2>FAQ</h2>
+
+<h3>Why did the Go demo not fail at first?</h3>
+
+<p class="site-block-paragraph">Go's listener got the full somaxconn value as its backlog in our runs: Send-Q was 2048 when somaxconn was 2048, and 8 when it was 8. Fifty connections fit easily into 2048. Only after we lowered somaxconn to 8 did 40 of 50 dials fail.</p>
+
+<h3>Can I see the accept queue depth in real time?</h3>
+
+<p class="site-block-paragraph">Yes. In our run, <code>ss -ltn</code> on the listening port showed Recv-Q 39 against Send-Q 2048 while the Go server was sleeping, and Recv-Q 9 against Send-Q 8 in the overflow case. Pair it with <code>nstat -az TcpExtListenOverflows TcpExtListenDrops</code> before and after, and watch for a change.</p>
+
+<h3>Does Go or Python automatically set a good backlog value?</h3>
+
+<p class="site-block-paragraph">We observed Go using somaxconn as its backlog. Our Python program passed 5 explicitly, so this run does not show Python's default. In both cases somaxconn caps whatever is requested, as the C server showed.</p>
+
+
+<h3>How do SYN cookies affect the backlog?</h3>
+
+<p class="site-block-paragraph">They apply to the SYN queue, not the accept queue that overflowed in our tests. The kernel documentation says they are sent when a socket's SYN backlog overflows. Our runner had tcp_syncookies set to 1, but no test filled the SYN queue.</p>
+
+<h3>What backlog value should I set?</h3>
+
+<p class="site-block-paragraph">Size it to the burst of connections that arrive while your code is not calling accept(). In our test the server was stuck for 5 seconds, and 50 dials arrived in 2.5 seconds. A backlog of 2048 lost none of them, and a backlog of 8 lost 40. Measure your own burst with Recv-Q and the ListenOverflows counter, then check Send-Q to confirm the kernel gave you the value you asked for.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://man7.org/linux/man-pages/man2/listen.2.html">listen(2) - Linux manual page</a></li><li><a href="https://docs.kernel.org/networking/ip-sysctl.html">IP Sysctl</a></li><li><a href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man8/sysctl.8.html">sysctl(8) - Linux manual page</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss</a></li><li><a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>

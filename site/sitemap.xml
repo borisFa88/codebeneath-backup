@@ -238,4 +238,8 @@
     <loc>https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html</loc>
     <lastmod>2026-12-10</lastmod>
   </url>
+  <url>
+    <loc>https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
 </urlset>

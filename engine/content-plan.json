@@ -752,8 +752,9 @@
         "/handlingHttpRequest/rest-vs-grpc.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Learn Spring WebFlux backpressure example with subscriber request strategy to prevent data overflow and optimize reactive stream performance."
     },
     {
       "id": "netstat-ss-socket-leak-detection-established",
@@ -772,8 +773,9 @@
         "/programmerStories/linux-processes-and-syscalls.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Use netstat and ss to detect socket leaks by monitoring ESTABLISHED states. Runnable Go example with intentional leak detection."
     },
     {
       "id": "postgresql-query-plan-caching-prepared-statements",
@@ -792,8 +794,9 @@
         "/category/tools/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "PostgreSQL prepared statement query plan caching: when generic plans are chosen, debug cache misses with EXPLAIN ANALYZE and pg_prepared_statements."
     },
     {
       "id": "tcp-out-of-order-packets-resequencing-socket",
@@ -812,8 +815,9 @@
         "/nonJava/go-lang.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "TCP out-of-order packets resequencing example Golang Windows: understand why read() may return data in unexpected chunks despite TCP's ordering guarantee."
     },
     {
       "id": "tcp-listen-backlog-syn-queue-overflow",
@@ -833,8 +837,9 @@
         "/recommendedTools/linux-strace-debug-system-call-errors.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "published",
+      "auto": true,
+      "meta_description": "With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran."
     },
     {
       "id": "udp-connect-socket-filtering-example",
