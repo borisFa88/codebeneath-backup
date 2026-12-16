@@ -859,8 +859,9 @@
         "/recommendedTools/linux-strace-debug-system-call-errors.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "published",
+      "auto": true,
+      "meta_description": "We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung."
     },
     {
       "id": "so-linger-socket-option-close-behavior",

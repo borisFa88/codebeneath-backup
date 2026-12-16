@@ -37,6 +37,7 @@ The measured articles carry code we compiled and ran on Linux, with the output, 
 - [Linux Seccomp and System Call Filtering: Sandboxing With Runnable Policy](https://codebeneath.com/programmerStories/linux-seccomp-system-call-filtering-sandbox.html): Linux seccomp filter examples in C, Python and Go, run on Ubuntu 24.04: syscall blocking for a sandbox, with SIGSYS kills, EPERM returns and strace output.
 - [TLS Session Resumption: Session IDs vs Session Tickets Explained](https://codebeneath.com/programmerStories/tls-session-resumption-ids-vs-tickets.html): We ran a TLS session resumption example in Go and OpenSSL, comparing session ID and session ticket captures; resumed TLS 1.2 gave 5.16x and 4.93x throughput.
 - [TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up](https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html): With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran.
+- [UDP Socket Connect and Filtering: Sending to Unconnected Endpoints](https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html): We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung.
 
 ## Author
 - [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.

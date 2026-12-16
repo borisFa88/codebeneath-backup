@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>UDP Socket Connect and Filtering: Sending to Unconnected Endpoints | Code Beneath</title>
+<meta name="description" content="We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung." />
+<link rel="canonical" href="https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="UDP Socket Connect and Filtering: Sending to Unconnected Endpoints | Code Beneath" />
+<meta property="og:description" content="We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung." />
+<meta property="og:url" content="https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="UDP Socket Connect and Filtering: Sending to Unconnected Endpoints | Code Beneath" />
+<meta name="twitter:description" content="We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Socket Connect and Filtering: Sending to Unconnected Endpoints", "name": "UDP Socket Connect and Filtering: Sending to Unconnected Endpoints", "description": "We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung.", "url": "https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html", "inLanguage": "en-US", "dateModified": "2026-12-16", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Socket Connect and Filtering: Sending to Unconnected Endpoints", "item": "https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
+<h1 class="site-block-post-title">UDP Socket Connect and Filtering: Sending to Unconnected Endpoints</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-16">December 16, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> Calling connect() on a UDP socket returned 0 at once on our runner, even with nothing listening on the port. It fixed a default destination and made the kernel filter incoming datagrams: a datagram from a third socket was dropped and only the connected peer's datagram arrived. With nothing listening on the port, the connected client got ECONNREFUSED from its next socket call. The unconnected client blocked in recvfrom() until the timeout killed it. With IP_RECVERR enabled, recvfrom() still blocked, but the error could be read from the error queue with recvmsg(MSG_ERRQUEUE).</p>
+
+<p class="site-block-paragraph">UDP is usually written as socket(), sendto() any address, recvfrom() anything. You can also call connect() on a UDP socket. That does not create a TCP-style connection. It changes which datagrams the socket accepts and whether ICMP errors reach your code. We ran a C client and server, a Go version, strace, and a few small Python checks on a GitHub Actions ubuntu-24.04 runner (Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, kernel 7.0.0-1020-azure). Everything below comes from that run.</p>
+
+<h2>The Two Modes of UDP: Connected and Unconnected Sockets</h2>
+
+<p class="site-block-paragraph">An unconnected UDP socket names the destination on every sendto() and accepts datagrams from any source. A connected UDP socket has a fixed peer. The connect(2) man page says that for SOCK_DGRAM sockets the connected address is the one datagrams are sent to by default, and the only address datagrams are received from.</p>
+
+<p class="site-block-paragraph">The second difference is error reporting. When we sent to a closed port on 127.0.0.1, the connected socket reported "Connection refused" on its next call. The unconnected socket reported nothing through its normal calls. The sections below show both.</p>
+
+<p class="site-block-paragraph">Protocols that run over UDP are covered elsewhere in our <a href="/category/not-only-http/">Not Only HTTP</a> category.</p>
+
+<h2>Connecting a UDP Socket: What Actually Happens</h2>
+
+<p class="site-block-paragraph">connect() on a UDP socket returned 0 immediately in every run, including the runs where nothing was listening on 127.0.0.1:5555. It did not check whether anyone was there. The failure came later, on a later call.</p>
+
+<p class="site-block-paragraph">Here is what we saw change.</p>
+
+<p class="site-block-paragraph">Sending: on the unconnected socket the client passes the address to sendto(). On the connected socket it calls send() with no address. Linux did not lock the destination, though. A Python check called sendto() to 127.0.0.1:5556 on a socket connected to 127.0.0.1:5555, and it succeeded:</p>
+
+<pre><code class="language-text">sendto(127.0.0.1:5556) on socket connected to 127.0.0.1:5555 returned 5</code></pre>
+
+
+<p class="site-block-paragraph">Receiving: to test filtering we created three sockets bound to 127.0.0.1: a client, a peer, and a stranger. The stranger and the peer each sent one datagram to the client, and the client called recvfrom() twice with a 1 second timeout. We did this once with the client unconnected and once with it connected to the peer:</p>
+
+<pre><code class="language-text">--- unconnected: client=('127.0.0.1', 55011) peer=('127.0.0.1', 55532) stranger=('127.0.0.1', 42693)
+stranger sendto(client) returned 13
+peer sendto(client) returned 9
+client recvfrom #1: b'from-stranger' from ('127.0.0.1', 42693)
+client recvfrom #2: b'from-peer' from ('127.0.0.1', 55532)
+--- connected: client=('127.0.0.1', 52173) peer=('127.0.0.1', 39025) stranger=('127.0.0.1', 52689)
+client connected to peer ('127.0.0.1', 39025)
+stranger sendto(client) returned 13
+peer sendto(client) returned 9
+client recvfrom #1: b'from-peer' from ('127.0.0.1', 39025)
+client recvfrom #2: timed out after 1.0 s (nothing more delivered)</code></pre>
+
+<p class="site-block-paragraph">The stranger's sendto() returned 13 in both cases, so the datagram left the sender. The unconnected client received it. The connected client did not: it got only the peer's datagram, and its second recvfrom() timed out.</p>
+
+<p class="site-block-paragraph">Errors: with no server on the port, the connected client's recv() failed with ECONNREFUSED, while the unconnected client's recvfrom() just waited. Details are in the ICMP section.</p>
+
+<h2>Runnable Example: Connected vs Unconnected UDP in C</h2>
+
+<p class="site-block-paragraph">The server binds 127.0.0.1:5555 and echoes every datagram back to its sender. The client takes one argument, <code>connected</code> or <code>unconnected</code>. In connected mode it calls connect() and then send() and recv(). In unconnected mode it uses sendto() and recvfrom() and prints the source address.</p>
+
+<pre><code class="language-c">/* udp_echo_server.c */
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;arpa/inet.h&gt;
+#include &lt;sys/socket.h&gt;
+
+int main(void) {
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock &lt; 0) {
+        perror("socket");
+        exit(1);
+    }
+
+    struct sockaddr_in server_addr;
+    memset(&amp;server_addr, 0, sizeof(server_addr));
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(5555);
+    server_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+    if (bind(sock, (struct sockaddr *)&amp;server_addr, sizeof(server_addr)) &lt; 0) {
+        perror("bind");
+        exit(1);
+    }
+
+    printf("Echo server listening on 127.0.0.1:5555\n");
+    fflush(stdout);
+
+    char buf[1024];
+    struct sockaddr_in client_addr;
+    socklen_t client_addr_len;
+
+    while (1) {
+        client_addr_len = sizeof(client_addr);
+        int n = recvfrom(sock, buf, sizeof(buf) - 1, 0,
+                        (struct sockaddr *)&amp;client_addr, &amp;client_addr_len);
+        if (n &lt; 0) {
+            perror("recvfrom");
+            break;
+        }
+        buf[n] = '\0';
+        printf("Received: %s\n", buf);
+        fflush(stdout);
+
+        if (sendto(sock, buf, n, 0, (struct sockaddr *)&amp;client_addr, client_addr_len) &lt; 0) {
+            perror("sendto");
+        }
+    }
+
+    close(sock);
+    return 0;
+}</code></pre>
+
+<pre><code class="language-c">/* udp_client.c - Shows both connected and unconnected modes */
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;arpa/inet.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;errno.h&gt;
+
+int main(int argc, char *argv[]) {
+    if (argc &lt; 2) {
+        fprintf(stderr, "Usage: %s &lt;connected|unconnected&gt;\n", argv[0]);
+        exit(1);
+    }
+
+    int is_connected = strcmp(argv[1], "connected") == 0;
+
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock &lt; 0) {
+        perror("socket");
+        exit(1);
+    }
+
+    struct sockaddr_in remote_addr;
+    memset(&amp;remote_addr, 0, sizeof(remote_addr));
+    remote_addr.sin_family = AF_INET;
+    remote_addr.sin_port = htons(5555);
+    remote_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+
+    if (is_connected) {
+        if (connect(sock, (struct sockaddr *)&amp;remote_addr, sizeof(remote_addr)) &lt; 0) {
+            perror("connect");
+            exit(1);
+        }
+        printf("Socket connected to 127.0.0.1:5555\n");
+    } else {
+        printf("Socket is unconnected\n");
+    }
+
+    const char *message = "Hello, UDP!";
+    int msg_len = strlen(message);
+
+    if (is_connected) {
+        printf("Sending via send()...\n");
+        if (send(sock, message, msg_len, 0) &lt; 0) {
+            perror("send");
+            exit(1);
+        }
+    } else {
+        printf("Sending via sendto()...\n");
+        if (sendto(sock, message, msg_len, 0, 
+                  (struct sockaddr *)&amp;remote_addr, sizeof(remote_addr)) &lt; 0) {
+            perror("sendto");
+            exit(1);
+        }
+    }
+
+    printf("Message sent.\n");
+
+    char buf[1024];
+    if (is_connected) {
+        printf("Waiting for response with recv()...\n");
+        int n = recv(sock, buf, sizeof(buf) - 1, 0);
+        if (n &lt; 0) {
+            perror("recv");
+            exit(1);
+        }
+        buf[n] = '\0';
+        printf("Received: %s\n", buf);
+    } else {
+        printf("Waiting for response with recvfrom()...\n");
+        struct sockaddr_in src_addr;
+        socklen_t src_addr_len = sizeof(src_addr);
+        int n = recvfrom(sock, buf, sizeof(buf) - 1, 0,
+                        (struct sockaddr *)&amp;src_addr, &amp;src_addr_len);
+        if (n &lt; 0) {
+            perror("recvfrom");
+            exit(1);
+        }
+        buf[n] = '\0';
+        printf("Received from %s:%d: %s\n",
+               inet_ntoa(src_addr.sin_addr), ntohs(src_addr.sin_port), buf);
+    }
+
+    close(sock);
+    return 0;
+}</code></pre>
+
+<p class="site-block-paragraph">Build both, start the server in the background, and check that it is bound before starting a client. If the client sends before the server binds, the datagram is lost and the unconnected client waits forever (it has no timeout). <code>SERVER_PID=$!</code> keeps the server's PID so you can stop it at the end:</p>
+
+<pre><code class="language-bash">gcc -o udp_echo_server udp_echo_server.c
+gcc -o udp_client udp_client.c
+./udp_echo_server &amp;
+SERVER_PID=$!
+ss -Hulnp 2&gt;/dev/null | grep '127.0.0.1:5555'
+./udp_client connected
+./udp_client unconnected
+kill "$SERVER_PID"</code></pre>
+
+<p class="site-block-paragraph">On our runner the bind check and both clients printed:</p>
+
+<pre><code class="language-text">UNCONN 0      0           127.0.0.1:5555 0.0.0.0:* users:(("udp_echo_server",pid=3872,fd=3))
+Socket connected to 127.0.0.1:5555
+Sending via send()...
+Message sent.
+Waiting for response with recv()...
+Received: Hello, UDP!
+Socket is unconnected
+Sending via sendto()...
+Message sent.
+Waiting for response with recvfrom()...
+Received from 127.0.0.1:5555: Hello, UDP!</code></pre>
+
+<p class="site-block-paragraph">Both exited with code 0. When the server works, the two modes look the same. The differences show up with a stranger sending or with no server.</p>
+
+<h2>ICMP Errors: Reported on a Later Call</h2>
+
+<p class="site-block-paragraph">After stopping the server, we confirmed with ss that nothing was bound on 127.0.0.1:5555 and ran both clients again under <code>timeout 5</code>.</p>
+
+<p class="site-block-paragraph">The connected client:</p>
+
+<pre><code class="language-text">recv: Connection refused
+Socket connected to 127.0.0.1:5555
+Sending via send()...
+Message sent.
+Waiting for response with recv()...
+exit code: 1 (124 means killed by timeout)</code></pre>
+
+<p class="site-block-paragraph">(The perror line prints first because stderr is unbuffered and stdout to a pipe is buffered.) send() succeeded. The error showed up on recv(), the next call on the socket. The unconnected client printed nothing and was killed:</p>
+
+<pre><code class="language-text">exit code: 124 (124 means killed by timeout)</code></pre>
+
+<p class="site-block-paragraph">Which call gets the error? In the C client the call after send() is recv(). To check whether a second send() would get it instead, a Python script connected to the closed port, sent once, slept 0.2 s, and sent again:</p>
+
+<pre><code class="language-text">send #1 returned 3
+send #2 raised ConnectionRefusedError 111 Connection refused</code></pre>
+
+<p class="site-block-paragraph">In both the C and the Python runs, the first send() to the closed port succeeded. The error was then pending on the socket, and the next call got it: recv() in the C client, the second send() here. The udp(7) man page warns about this: you may get an error for an earlier packet that was sent on the same socket.</p>
+
+<p class="site-block-paragraph">To read the error on an unconnected socket, enable IP_RECVERR. The ip(7) man page documents IP_RECVERR together with the MSG_ERRQUEUE flag that recvmsg() uses to read the error queue. Our check set the option, sent to the closed port, and read the queue:</p>
+
+<pre><code class="language-text">IP_RECVERR set to 1
+sendto(127.0.0.1:5555) returned 5
+recvmsg(MSG_ERRQUEUE) returned original payload b'hello' flags 0x2000
+cmsg level=0 type=11: ee_errno=111 (ECONNREFUSED) ee_origin=2 (2=ICMP) icmp_type=3 icmp_code=3</code></pre>
+
+<p class="site-block-paragraph">The error queue returned the original payload plus a control message holding a struct sock_extended_err: errno 111 (ECONNREFUSED), origin ICMP, ICMP type 3 code 3. RFC 792 defines type 3 as Destination Unreachable, and code 3 as port unreachable. With IP_RECVERR the error arrived through the error queue, which the code read explicitly with MSG_ERRQUEUE. A plain recvfrom() on the same socket afterwards still blocked and printed "recvfrom timed out after 1.0 s".</p>
+
+<h2>Runnable Go Example: Same Concepts</h2>
+
+<p class="site-block-paragraph">In Go, <code>net.DialUDP</code> gives you a connected socket and <code>net.ListenUDP</code> with a nil address gives you an unconnected one. The same file runs as the server or as either client. One cosmetic point: the unconnected client prints "Sending via WriteTo()..." but actually calls <code>WriteToUDP</code>. For a broader Go UDP walkthrough, see <a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a>.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net"
+)
+
+func main() {
+	mode := flag.String("mode", "unconnected", "connected or unconnected")
+	flag.Parse()
+
+	if *mode == "server" {
+		runServer()
+	} else {
+		runClient(*mode == "connected")
+	}
+}
+
+func runServer() {
+	addr, err := net.ResolveUDPAddr("udp", "127.0.0.1:5555")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	conn, err := net.ListenUDP("udp", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+
+	fmt.Println("UDP echo server listening on 127.0.0.1:5555")
+
+	buf := make([]byte, 1024)
+	for {
+		n, remoteAddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Received from %s: %s\n", remoteAddr, string(buf[:n]))
+
+		_, err = conn.WriteToUDP(buf[:n], remoteAddr)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+}
+
+func runClient(connected bool) {
+	addr, err := net.ResolveUDPAddr("udp", "127.0.0.1:5555")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	var conn *net.UDPConn
+	if connected {
+		conn, err = net.DialUDP("udp", nil, addr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Socket connected to 127.0.0.1:5555")
+	} else {
+		conn, err = net.ListenUDP("udp", nil)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Socket is unconnected")
+	}
+	defer conn.Close()
+
+	message := []byte("Hello, UDP!")
+
+	if connected {
+		fmt.Println("Sending via Write()...")
+		_, err = conn.Write(message)
+	} else {
+		fmt.Println("Sending via WriteTo()...")
+		_, err = conn.WriteToUDP(message, addr)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	buf := make([]byte, 1024)
+	var n int
+	var remoteAddr *net.UDPAddr
+
+	if connected {
+		fmt.Println("Waiting for response with Read()...")
+		n, err = conn.Read(buf)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Received: %s\n", string(buf[:n]))
+	} else {
+		fmt.Println("Waiting for response with ReadFromUDP()...")
+		n, remoteAddr, err = conn.ReadFromUDP(buf)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Received from %s: %s\n", remoteAddr, string(buf[:n]))
+	}
+}</code></pre>
+
+<p class="site-block-paragraph">Stop the C server first, because both servers bind 127.0.0.1:5555. <code>go run</code> compiles before the server binds, so wait for the ss check to show the port before starting a client. Killing the <code>go run</code> process may leave the compiled child running, so the last line kills that too:</p>
+
+<pre><code class="language-bash">go run solution.go -mode server &amp;
+SERVER_PID=$!
+ss -Hulnp 2&gt;/dev/null | grep '127.0.0.1:5555'
+go run solution.go -mode unconnected
+go run solution.go -mode connected
+kill "$SERVER_PID"
+pkill -f 'solution -mode server'</code></pre>
+
+<pre><code class="language-text">UNCONN 0      0           127.0.0.1:5555 0.0.0.0:* users:(("solution",pid=3997,fd=4))
+Socket is unconnected
+Sending via WriteTo()...
+Waiting for response with ReadFromUDP()...
+Received from 127.0.0.1:5555: Hello, UDP!
+Socket connected to 127.0.0.1:5555
+Sending via Write()...
+Waiting for response with Read()...
+Received: Hello, UDP!</code></pre>
+
+<p class="site-block-paragraph">The server log showed each client coming from its own ephemeral port:</p>
+
+<pre><code class="language-text">UDP echo server listening on 127.0.0.1:5555
+Received from 127.0.0.1:54219: Hello, UDP!
+Received from 127.0.0.1:47801: Hello, UDP!</code></pre>
+
+<p class="site-block-paragraph">With the server stopped, the Go clients behaved like the C ones. The connected client failed on Read(), and the unconnected one was killed by timeout (exit 124):</p>
+
+<pre><code class="language-text">Socket connected to 127.0.0.1:5555
+Sending via Write()...
+Waiting for response with Read()...
+2026/12/16 18:37:04 read udp 127.0.0.1:44406-&gt;127.0.0.1:5555: read: connection refused
+exit status 1</code></pre>
+
+<h2>Observing System Calls with strace</h2>
+
+<p class="site-block-paragraph">To see the system calls behind each mode, we ran the C client under strace while the echo server was up. For more on reading strace output when calls fail, see <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</a>.</p>
+
+<pre><code class="language-bash">strace -e trace=network ./udp_client unconnected 2&gt;&amp;1 | head -30
+strace -e trace=network ./udp_client connected 2&gt;&amp;1 | head -30</code></pre>
+
+<pre><code class="language-text">socket(AF_INET, SOCK_DGRAM, IPPROTO_IP) = 3
+sendto(3, "Hello, UDP!", 11, 0, {sa_family=AF_INET, sin_port=htons(5555), sin_addr=inet_addr("127.0.0.1")}, 16) = 11
+recvfrom(3, "Hello, UDP!", 1023, 0, {sa_family=AF_INET, sin_port=htons(5555), sin_addr=inet_addr("127.0.0.1")}, [16]) = 11
+...
+socket(AF_INET, SOCK_DGRAM, IPPROTO_IP) = 3
+connect(3, {sa_family=AF_INET, sin_port=htons(5555), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+sendto(3, "Hello, UDP!", 11, 0, NULL, 0) = 11
+recvfrom(3, "Hello, UDP!", 1023, 0, NULL, NULL) = 11</code></pre>
+
+<p class="site-block-paragraph">The connected client's send() and recv() show up as sendto() and recvfrom() with NULL addresses. The send(2) man page describes send() as equivalent to sendto() with a NULL destination, and that is what the trace shows. The real differences are the connect() call and the NULL addresses.</p>
+
+<p class="site-block-paragraph">With the port closed, the trace shows where the error appears and where the unconnected client hangs:</p>
+
+<pre><code class="language-text">connect(3, {sa_family=AF_INET, sin_port=htons(5555), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+sendto(3, "Hello, UDP!", 11, 0, NULL, 0) = 11
+recvfrom(3, 0x7fff838b6080, 1023, 0, NULL, NULL) = -1 ECONNREFUSED (Connection refused)
+...
+sendto(3, "Hello, UDP!", 11, 0, {sa_family=AF_INET, sin_port=htons(5555), sin_addr=inet_addr("127.0.0.1")}, 16) = 11
+recvfrom(3, strace: Process 3961 detached
+ &lt;detached ...&gt;</code></pre>
+
+<p class="site-block-paragraph">The unconnected recvfrom() never returned. The ICMP error left no trace in this process's system calls, and the process sat there until timeout killed it.</p>
+
+<h2>When to Use Connected UDP Sockets</h2>
+
+<p class="site-block-paragraph">Based on what the run showed, connect a UDP socket when it talks to one peer and you want two things. The first is that datagrams from other senders are filtered out by the kernel, as in the stranger test. The second is that a closed port shows up as ECONNREFUSED on a later call, rather than as silence.</p>
+
+<p class="site-block-paragraph">Keep the socket unconnected when one socket has to receive from many senders, as the echo servers do. The unconnected client received the stranger's datagram, so a connected socket would not work for that job. If an unconnected socket needs ICMP errors, enable IP_RECVERR and read the error queue with MSG_ERRQUEUE.</p>
+
+<p class="site-block-paragraph">Speed: we measured 200000 sends of 64-byte datagrams to a loopback socket, 7 runs per mode, with a separate helper program. The medians were 2027.2 ns per send() on the connected socket and 2138.1 ns per sendto() on the unconnected one. That is a difference of 110.9 ns (ratio 1.055). This is a single runner and loopback only. Whether that difference matters next to your network round trip depends on your workload.</p>
+
+<pre><code class="language-text">median connected send():     2027.2 ns
+median unconnected sendto(): 2138.1 ns
+unconnected/connected ratio: 1.055
+difference (unconnected - connected): 110.9 ns</code></pre>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph">Expecting connect() to check the peer. It returned 0 when nothing was listening. The failure arrived later, on recv() in the C client and on Read() in Go.</p>
+
+<p class="site-block-paragraph">Expecting the first send() to fail. The first send() to a closed port returned success in every run. The error was reported on the next call.</p>
+
+<p class="site-block-paragraph">Waiting in recvfrom() on an unconnected socket with no timeout. Both unconnected clients hung until timeout killed them. The ICMP error was not delivered through their recvfrom(). In our run it only reached an unconnected socket through the IP_RECVERR error queue.</p>
+
+<p class="site-block-paragraph">Assuming connect() locks the destination on Linux. sendto() to a different port on a connected socket returned 5.</p>
+
+<p class="site-block-paragraph">Starting a client before the server has bound. The run waits for ss to show 127.0.0.1:5555 before starting a client, because a datagram sent too early is lost and an unconnected client without a timeout then waits forever.</p>
+
+<h2>FAQ</h2>
+
+
+<h3>Does connect() on UDP prevent sending to other addresses?</h3>
+
+<p class="site-block-paragraph">Not on Linux. On our runner, sendto() to 127.0.0.1:5556 on a socket connected to 127.0.0.1:5555 returned 5.</p>
+
+<h3>What happens if I connect a UDP socket and nothing is listening on that port?</h3>
+
+<p class="site-block-paragraph">In our runs connect() returned 0 and the first send() succeeded. On loopback the next call then failed with ECONNREFUSED, carried by an ICMP port unreachable message (type 3, code 3, as the IP_RECVERR check showed). We only tested a closed port on 127.0.0.1, not a remote or unreachable host.</p>
+
+<h3>Can you use connect() on a UDP socket that is bound to a specific local address?</h3>
+
+<p class="site-block-paragraph">Yes. In the filtering test each socket was first bound to 127.0.0.1 with port 0, then the client was connected to the peer. The client still received the peer's datagram and dropped the stranger's.</p>
+
+<h3>How do you enable IP_RECVERR on an unconnected UDP socket to get ICMP errors?</h3>
+
+<p class="site-block-paragraph">Set IP_RECVERR to 1 at level SOL_IP with setsockopt(), then call recvmsg() with MSG_ERRQUEUE. In our run that returned the original payload and a control message (level 0, type 11) with ee_errno 111, ee_origin 2 (ICMP), ICMP type 3, code 3.</p>
+
+<h3>Does connecting a UDP socket reduce latency?</h3>
+
+<p class="site-block-paragraph">On our runner a connected send() was faster on loopback: medians of 2027.2 ns against 2138.1 ns for sendto(), over 7 runs of 200000 sends each. We did not measure across a real network, so pick connect() for the filtering and error reporting rather than for this difference.</p>
+
+<h3>Can a connected UDP socket send datagrams to multiple recipients?</h3>
+
+<p class="site-block-paragraph">On Linux sendto() with another address worked on a connected socket. But replies from those other addresses would be filtered out, as the stranger test showed. If one socket has to talk to several peers, an unconnected socket with sendto() and recvfrom() is the mode that received from all of them in our run.</p>
+
+<h3>Can you use UDP connect for simple request-response protocols?</h3>
+
+<p class="site-block-paragraph">The C and Go clients are exactly that pattern: one request, one reply. Connected, they got the reply when the server was up and failed with "connection refused" when it was down. Unconnected, they got the reply when the server was up and hung when it was down. Either way, set a receive timeout.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://man7.org/linux/man-pages/man2/connect.2.html">connect(2) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man7/udp.7.html">udp(7) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man7/ip.7.html">ip(7) - Linux manual page</a></li><li><a href="https://man7.org/linux/man-pages/man2/send.2.html">send(2) - Linux manual page</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc792">RFC 792: Internet Control Message Protocol</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP Datagram Size Limits and Fragmentation: When Packets Break</a></li><li><a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>
