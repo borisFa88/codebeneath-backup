@@ -880,8 +880,9 @@
         "/recommendedTools/linux-strace-debug-system-call-errors.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "SO_LINGER socket option delays FIN or discards data on close. See working Go and C code with TIME_WAIT states and tcpdump packet traces."
     },
     {
       "id": "http-options-method-cors-preflight-example",
@@ -901,8 +902,9 @@
         "/category/http/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "HTTP OPTIONS CORS preflight request example implementation: when browsers send it, what headers trigger it, how to handle it correctly in production code."
     },
     {
       "id": "http-etag-conditional-request-304-example",
@@ -921,8 +923,9 @@
         "/category/http/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "published",
+      "auto": true,
+      "meta_description": "An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag."
     },
     {
       "id": "java-reflection-method-invoke-performance-overhead",

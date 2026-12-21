@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>HTTP ETag and Conditional Requests: If-None-Match and 304 Responses | Code Beneath</title>
+<meta name="description" content="An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag." />
+<link rel="canonical" href="https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="HTTP ETag and Conditional Requests: If-None-Match and 304 Responses | Code Beneath" />
+<meta property="og:description" content="An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag." />
+<meta property="og:url" content="https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="HTTP ETag and Conditional Requests: If-None-Match and 304 Responses | Code Beneath" />
+<meta name="twitter:description" content="An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "HTTP ETag and Conditional Requests: If-None-Match and 304 Responses", "name": "HTTP ETag and Conditional Requests: If-None-Match and 304 Responses", "description": "An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag.", "url": "https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html", "inLanguage": "en-US", "dateModified": "2026-12-21", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "HTTP ETag and Conditional Requests: If-None-Match and 304 Responses", "item": "https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/http/">HTTP Requests and Authentication</a></nav>
+<h1 class="site-block-post-title">HTTP ETag and Conditional Requests: If-None-Match and 304 Responses</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-21">December 21, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> The server sends an ETag header with the 200 response. The client sends that value back in If-None-Match, and if it still matches, the server answers 304 Not Modified with headers and no body. On our runner, a Go server and a Flask server both returned 304 for the exact ETag, for its W/ form and for <code>*</code>, and the Go server also returned 304 for a list that contained the ETag. They returned 200 for a stale ETag, and after a PUT changed the resource, the old ETag got a 200 with a new ETag.</p>
+
+<p class="site-block-paragraph">Everything below comes from one run of run.sh on a GitHub Actions ubuntu-24.04 runner with an AMD EPYC 7763 64-Core Processor and kernel 7.0.0-1020-azure. The run used go1.27.5, Python 3.12.3, Flask 3.1.3, requests 2.34.2 and curl 8.5.0.</p>
+
+<h2>ETags: What They Are and Why They Matter</h2>
+
+<p class="site-block-paragraph">An ETag (entity tag) is a value the server attaches to a representation of a resource so that a client can later ask "has this changed?" without downloading it again. RFC 9110 defines it as an opaque quoted string with an optional weakness indicator. The server decides what goes inside the quotes. A tag with the <code>W/</code> prefix is a weak tag, and a tag without it is a strong tag.</p>
+
+<p class="site-block-paragraph">Last-Modified with If-Modified-Since covers the same job using dates. RFC 9110 points out that an entity tag can be more reliable than a modification date in some situations, for example where the one-second resolution of HTTP dates is not fine enough. If a request carries both If-None-Match and If-Modified-Since, the RFC says the recipient must ignore If-Modified-Since.</p>
+
+<h2>Generating ETags: Common Approaches</h2>
+
+<p class="site-block-paragraph">Both servers in our run hash the content with MD5 and put the hex digest in double quotes. The Go server hashes a fixed string once at startup. The Flask server hashes a JSON serialization of each resource on every request. We checked the Go value from the shell. md5sum of the resource text gives the same digest the server sent, so a content hash depends only on the bytes and nothing else:</p>
+
+<pre><code class="language-text">##### check: md5sum of the Go server's resource content
+ba33859337856caf2e0c218012ef5fff  -</code></pre>
+
+<p class="site-block-paragraph">Because the tag is opaque, a version counter or any other scheme is also allowed by the spec. We did not try other schemes in this run, so we make no claims about their cost.</p>
+
+<p class="site-block-paragraph">About the weak prefix: for If-None-Match it does not matter whether the client sends <code>W/"abc"</code> or <code>"abc"</code>. RFC 9110 requires weak comparison for If-None-Match, and under weak comparison two tags are equal if the quoted parts match, whether or not either one is marked weak. The difference shows up with If-Match, which uses strong comparison (see the FAQ).</p>
+
+<h2>Building a Complete Server with ETag Generation</h2>
+
+<p class="site-block-paragraph">The Go server below sets ETag and Cache-Control before it looks at the request, so both headers go out on the 200 and on the 304. It splits If-None-Match on commas, accepts <code>*</code>, and compares each tag after stripping any <code>W/</code> prefix.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"crypto/md5"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+)
+
+var (
+	resourceContent = "Hello, this is the cached resource content."
+	resourceETag    = ""
+)
+
+func init() {
+	hash := md5.Sum([]byte(resourceContent))
+	resourceETag = fmt.Sprintf("\"%x\"", hash)
+}
+
+func handleResource(w http.ResponseWriter, r *http.Request) {
+	// ETag and Cache-Control go on both 200 and 304 responses.
+	w.Header().Set("ETag", resourceETag)
+	w.Header().Set("Cache-Control", "max-age=3600")
+
+	ifNoneMatch := r.Header.Get("If-None-Match")
+
+	if ifNoneMatch != "" {
+		etags := parseETags(ifNoneMatch)
+		for _, etag := range etags {
+			if etag == "*" || weakMatch(etag, resourceETag) {
+				w.WriteHeader(http.StatusNotModified)
+				log.Printf("304 Not Modified: If-None-Match %s matched ETag %s\n", etag, resourceETag)
+				return
+			}
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(http.StatusOK)
+	io.WriteString(w, resourceContent)
+	log.Printf("200 OK: sent resource with ETag %s\n", resourceETag)
+}
+
+// weakMatch implements the weak comparison that If-None-Match uses:
+// W/"x" and "x" are considered the same tag.
+func weakMatch(a, b string) bool {
+	return strings.TrimPrefix(a, "W/") == strings.TrimPrefix(b, "W/")
+}
+
+func parseETags(ifNoneMatch string) []string {
+	if strings.TrimSpace(ifNoneMatch) == "*" {
+		return []string{"*"}
+	}
+
+	parts := strings.Split(ifNoneMatch, ",")
+	etags := make([]string, 0, len(parts))
+	for _, part := range parts {
+		etag := strings.TrimSpace(part)
+		etags = append(etags, etag)
+	}
+	return etags
+}
+
+func main() {
+	http.HandleFunc("/resource", handleResource)
+	log.Println("Server running on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}</code></pre>
+
+<p class="site-block-paragraph">Three details in the handler matter for the edge cases below. It sets the ETag before branching, so the 304 carries it. It treats <code>*</code> as a match. It strips <code>W/</code> before comparing. All results below come from this version.</p>
+
+<p class="site-block-paragraph">The resource never changes while this process runs, so the ETag is computed once in <code>init</code>. A server whose content changes has to recompute the tag whenever the content changes. The Flask server below does that.</p>
+
+<p class="site-block-paragraph">We built and started it like this:</p>
+
+<pre><code class="language-bash">go build -o server server.go
+./server &gt; go_server.log 2&gt;&amp;1 &amp;</code></pre>
+
+<h2>Client Behavior and If-None-Match Requests</h2>
+
+<p class="site-block-paragraph">First, a plain request with no conditional headers:</p>
+
+<pre><code class="language-bash">curl -v http://localhost:8080/resource</code></pre>
+
+<pre><code class="language-text">&gt; GET /resource HTTP/1.1
+&gt; Host: localhost:8080
+&gt; User-Agent: curl/8.5.0
+&gt; Accept: */*
+&gt; 
+&lt; HTTP/1.1 200 OK
+&lt; Cache-Control: max-age=3600
+&lt; Content-Type: text/plain
+&lt; Etag: "ba33859337856caf2e0c218012ef5fff"
+&lt; Date: Mon, 21 Dec 2026 17:28:11 GMT
+&lt; Content-Length: 43
+&lt; </code></pre>
+
+<p class="site-block-paragraph">The code sets <code>"ETag"</code>, but the wire shows <code>Etag</code>. Go's <code>Header.Set</code> canonicalizes the key with <code>textproto.CanonicalMIMEHeaderKey</code>, and HTTP field names are case-insensitive, so clients still read it. The ETag here is <code>"ba33859337856caf2e0c218012ef5fff"</code>, the same digest md5sum printed. The client sends it back in If-None-Match:</p>
+
+<pre><code class="language-bash">curl -v -H 'If-None-Match: "ba33859337856caf2e0c218012ef5fff"' http://localhost:8080/resource</code></pre>
+
+<pre><code class="language-text">&gt; GET /resource HTTP/1.1
+&gt; Host: localhost:8080
+&gt; User-Agent: curl/8.5.0
+&gt; Accept: */*
+&gt; If-None-Match: "ba33859337856caf2e0c218012ef5fff"
+&gt; 
+&lt; HTTP/1.1 304 Not Modified
+&lt; Cache-Control: max-age=3600
+&lt; Etag: "ba33859337856caf2e0c218012ef5fff"
+&lt; Date: Mon, 21 Dec 2026 17:28:11 GMT
+&lt; 
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+* Connection #0 to host localhost left intact</code></pre>
+
+<p class="site-block-paragraph">The 304 carries the ETag, Cache-Control and Date, no Content-Type, and curl received zero bytes of body. That matches RFC 9110: a 304 ends at the end of the header section and cannot contain content, and the server must send the ETag (among other fields) that a 200 for the same request would have carried.</p>
+
+<p class="site-block-paragraph">In the two 304s where curl printed the headers (one per server) and in the first 304 from the test at the end (the only one whose ETag the test prints), the ETag on the 304 was the same tag the client had sent. For the <code>*</code>, W/ and list requests below we recorded only the status code, not the headers. In our run a new ETag arrived only on a 200, which is what the test at the end shows.</p>
+
+<p class="site-block-paragraph">We then sent the edge cases to the same Go server. A stale tag (the MD5 of <code>hello</code>) got a 200. A list with a non-matching tag first and the real tag second got a 304. So did <code>*</code> and the W/ form of the real tag:</p>
+
+<pre><code class="language-text">##### stale ETag (md5 of 'hello') -&gt; expect 200
+5d41402abc4b2a76b9719d911017c592  -
+status=200
+##### multi-ETag list: non-matching tag first, then the real ETag
+status=304
+##### If-None-Match: * against the Go server
+status=304
+##### weak form W/ of the real ETag against the Go server
+status=304</code></pre>
+
+<p class="site-block-paragraph">The server's own log shows which tag in each request produced the match:</p>
+
+<pre><code class="language-text">2026/12/21 17:28:11 Server running on :8080
+2026/12/21 17:28:11 200 OK: sent resource with ETag "ba33859337856caf2e0c218012ef5fff"
+2026/12/21 17:28:11 304 Not Modified: If-None-Match "ba33859337856caf2e0c218012ef5fff" matched ETag "ba33859337856caf2e0c218012ef5fff"
+2026/12/21 17:28:11 200 OK: sent resource with ETag "ba33859337856caf2e0c218012ef5fff"
+2026/12/21 17:28:11 304 Not Modified: If-None-Match "ba33859337856caf2e0c218012ef5fff" matched ETag "ba33859337856caf2e0c218012ef5fff"
+2026/12/21 17:28:11 304 Not Modified: If-None-Match * matched ETag "ba33859337856caf2e0c218012ef5fff"
+2026/12/21 17:28:11 304 Not Modified: If-None-Match W/"ba33859337856caf2e0c218012ef5fff" matched ETag "ba33859337856caf2e0c218012ef5fff"</code></pre>
+
+<h2>Python Implementation with Multiple Resources</h2>
+
+<p class="site-block-paragraph">The Flask version serves two JSON resources under <code>/api/&lt;path:resource_id&gt;</code> and computes each ETag from <code>json.dumps(..., sort_keys=True)</code>. It also has a PUT handler, so the test below can change a resource and watch its ETag change.</p>
+
+<pre><code class="language-python">from flask import Flask, request, make_response, jsonify
+import hashlib
+import json
+
+app = Flask(__name__)
+
+resources = {
+    "user/1": {"name": "Alice", "email": "alice@example.com"},
+    "user/2": {"name": "Bob", "email": "bob@example.com"},
+}
+
+resource_etags = {}
+
+def compute_etag(resource_id):
+    content_json = json.dumps(resources[resource_id], sort_keys=True)
+    hash_obj = hashlib.md5(content_json.encode())
+    return f'"{hash_obj.hexdigest()}"'
+
+@app.route("/api/&lt;path:resource_id&gt;", methods=["GET"])
+def get_resource(resource_id):
+    if resource_id not in resources:
+        return jsonify({"error": "not found"}), 404
+
+    etag = compute_etag(resource_id)
+    resource_etags[resource_id] = etag
+
+    if_none_match = request.headers.get("If-None-Match", "")
+
+    if if_none_match:
+        etag_list = [e.strip() for e in if_none_match.split(",")]
+        # If-None-Match uses weak comparison: W/"x" matches "x"; "*" matches any.
+        if "*" in etag_list or etag in [e.removeprefix("W/") for e in etag_list]:
+            response = make_response("", 304)
+            response.headers["ETag"] = etag
+            response.headers["Cache-Control"] = "max-age=3600"
+            return response
+
+    response = make_response(jsonify(resources[resource_id]), 200)
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = "max-age=3600"
+    return response
+
+@app.route("/api/&lt;path:resource_id&gt;", methods=["PUT"])
+def put_resource(resource_id):
+    if resource_id not in resources:
+        return jsonify({"error": "not found"}), 404
+    resources[resource_id] = request.get_json()
+    etag = compute_etag(resource_id)
+    resource_etags[resource_id] = etag
+    response = make_response(jsonify(resources[resource_id]), 200)
+    response.headers["ETag"] = etag
+    return response
+
+if __name__ == "__main__":
+    app.run(debug=False, port=5000)</code></pre>
+
+<pre><code class="language-bash">python3 -m venv .venv
+.venv/bin/pip install -q flask requests
+.venv/bin/python app.py &gt; flask_server.log 2&gt;&amp;1 &amp;</code></pre>
+
+<p class="site-block-paragraph">Why <code>sort_keys</code>: Python dicts keep insertion order, which is guaranteed since 3.7. Two equal dicts built in a different order would therefore serialize differently and hash differently. With <code>sort_keys=True</code> the hash input is the same either way. The resource was defined with <code>name</code> first, but the string whose md5sum matches the server's ETag has <code>email</code> first:</p>
+
+<pre><code class="language-text">##### Flask ETag for user/1: "ba857389042ec26a390d9cf043f7c23b"
+ba857389042ec26a390d9cf043f7c23b  -</code></pre>
+
+<p class="site-block-paragraph">The conditional request against Flask looks like the Go one. Werkzeug prints the reason phrase in capitals:</p>
+
+<pre><code class="language-text">&gt; GET /api/user/1 HTTP/1.1
+&gt; Host: localhost:5000
+&gt; User-Agent: curl/8.5.0
+&gt; Accept: */*
+&gt; If-None-Match: "ba857389042ec26a390d9cf043f7c23b"
+&gt; 
+&lt; HTTP/1.1 304 NOT MODIFIED
+&lt; Server: Werkzeug/3.1.9 Python/3.12.3
+&lt; Date: Mon, 21 Dec 2026 17:28:11 GMT
+&lt; ETag: "ba857389042ec26a390d9cf043f7c23b"
+&lt; Cache-Control: max-age=3600
+&lt; Connection: close
+&lt; </code></pre>
+
+<p class="site-block-paragraph">The second resource has its own tag. The weak form and <code>*</code> both gave 304, and a missing resource gave 404:</p>
+
+<pre><code class="language-text">##### Flask: user/2 has a different ETag
+ETag: "54701b3f6bfed3c5029af62f7e381836"
+##### Flask: weak form, *, and missing resource
+weak status=304
+star status=304
+{"error":"not found"}
+
+missing status=404</code></pre>
+
+<h2>Conditional Requests in Context</h2>
+
+<p class="site-block-paragraph">ETags save the body transfer. They do not save the request itself: each conditional GET in our log is still a full request and response. Other pieces of the <a href="/category/http/">HTTP Requests and Authentication</a> section deal with other costs. <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP Keep-Alive and Connection Pooling, Measured</a> looks at reusing connections. <a href="/handlingHttpRequest/http-chunked-transfer-encoding-example.html">HTTP Chunk Encoding and Transfer-Encoding: chunked in Practice</a> covers how bodies are framed when the length is not known up front. <a href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a> covers the case where a request/response model is not the right fit.</p>
+
+<h2>Weak vs. Strong ETags: When and Why</h2>
+
+<p class="site-block-paragraph">RFC 9110 defines two comparison functions. Under strong comparison, two tags are equal only if neither is weak and the quoted parts match character by character. Under weak comparison, the quoted parts must match and the W/ marker is ignored. If-None-Match uses weak comparison, so for cache validation a server should treat <code>W/"x"</code> and <code>"x"</code> as the same tag. Both of our servers do this by stripping <code>W/</code>, and the run shows 304 for the weak form on both.</p>
+
+<p class="site-block-paragraph">If-Match is different: RFC 9110 requires the strong comparison function there, so a weak tag never satisfies If-Match. Neither of our servers implements If-Match, so the run says nothing more about it.</p>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph"><strong>Checking only the first tag.</strong> If-None-Match can carry a list, and the RFC says the condition is false (304 for GET) if any listed tag matches. Our Go server checks every entry, and a request with <code>"0000"</code> first and the real tag second returned 304. The Flask app also loops over the whole list, but we did not send it a list.</p>
+
+<p class="site-block-paragraph"><strong>Ignoring <code>If-None-Match: *</code>.</strong> For <code>*</code>, the condition is false if the server has a current representation, so a GET for an existing resource gets a 304. Our Go server checks for <code>*</code> explicitly and returned 304. RFC 9110 also describes <code>*</code> as a way to stop an unsafe method such as PUT from overwriting a resource that already exists. We did not test that case.</p>
+
+<p class="site-block-paragraph"><strong>Rejecting the W/ form.</strong> Doing a strict string compare on If-None-Match turns a match into a 200. server.go strips <code>W/</code> before comparing, and the W/ request got a 304. Weak comparison is what the RFC requires for this header.</p>
+
+<p class="site-block-paragraph"><strong>Leaving the ETag off the 304.</strong> server.go sets the ETag before any branching, and the plain-tag 304 in the log carries it.</p>
+
+<p class="site-block-paragraph"><strong>Sending a body with the 304.</strong> A 304 cannot contain content. Both servers send an empty 304, and curl received 0 bytes in both cases.</p>
+
+<p class="site-block-paragraph"><strong>Feeding unstable inputs into the ETag.</strong> The comparison is on the tag string. If the tag for unchanged content depends on something that varies between requests, it will not match what the client stored, and the client gets a 200 every time. Both servers here hash only the content.</p>
+
+<h2>Comparing Approaches: When to Use What</h2>
+
+<p class="site-block-paragraph">We did not benchmark ETag generation strategies, so there are no cost numbers here. What the two servers in this run do:</p>
+
+<table style="border-collapse: collapse; width: 100%; margin: 1.5em 0;">
+  <tr style="border-bottom: 2px solid #333;">
+    <th style="text-align: left; padding: 0.75em; border-right: 1px solid #ccc;">Server</th>
+    <th style="text-align: left; padding: 0.75em; border-right: 1px solid #ccc;">Hash input</th>
+    <th style="text-align: left; padding: 0.75em;">When the ETag is computed</th>
+  </tr>
+  <tr style="border-bottom: 1px solid #ddd;">
+    <td style="padding: 0.75em; border-right: 1px solid #ccc;">Go (server.go)</td>
+    <td style="padding: 0.75em; border-right: 1px solid #ccc;">MD5 of the raw resource string</td>
+    <td style="padding: 0.75em;">Once, at startup</td>
+  </tr>
+  <tr style="border-bottom: 1px solid #ddd;">
+    <td style="padding: 0.75em; border-right: 1px solid #ccc;">Flask (app.py)</td>
+    <td style="padding: 0.75em; border-right: 1px solid #ccc;">MD5 of the JSON with sorted keys</td>
+    <td style="padding: 0.75em;">On every GET and after every PUT</td>
+  </tr>
+</table>
+
+<p class="site-block-paragraph">The Go approach fits content that does not change while the process runs. The Flask approach picks up changes without any extra bookkeeping, because the tag follows the data. The test below shows that.</p>
+
+<h2>Testing ETag Logic in Your Own Code</h2>
+
+<p class="site-block-paragraph">The test goes through the full cycle. It fetches the resource and keeps the ETag, checks that the ETag gets a 304, changes the resource with a PUT, checks that the old ETag now gets a 200 with a different ETag, and checks that the new ETag gets a 304.</p>
+
+<pre><code class="language-python">import requests
+
+base_url = "http://localhost:5000/api/user/1"
+
+# Step 1: get the resource and extract ETag
+resp1 = requests.get(base_url)
+assert resp1.status_code == 200
+etag1 = resp1.headers.get("ETag")
+print(f"First request ETag: {etag1}, body: {resp1.json()}")
+
+# Step 2: send If-None-Match with the same ETag
+resp2 = requests.get(base_url, headers={"If-None-Match": etag1})
+assert resp2.status_code == 304
+print(f"Second request returned 304 as expected (ETag on 304: {resp2.headers.get('ETag')})")
+
+# Step 3: modify the resource on the server (here through a PUT endpoint)
+resp_put = requests.put(base_url, json={"name": "Alice", "email": "alice@new.example.com"})
+assert resp_put.status_code == 200
+print(f"PUT updated the resource, new ETag: {resp_put.headers.get('ETag')}")
+
+# Step 4: send If-None-Match with the old ETag
+resp3 = requests.get(base_url, headers={"If-None-Match": etag1})
+assert resp3.status_code == 200
+etag2 = resp3.headers.get("ETag")
+assert etag2 != etag1
+print(f"Third request ETag: {etag2}, Status: {resp3.status_code}, body: {resp3.json()}")
+
+# Step 5: send If-None-Match with the new ETag
+resp4 = requests.get(base_url, headers={"If-None-Match": etag2})
+assert resp4.status_code == 304
+print("Fourth request returned 304 with new ETag as expected")</code></pre>
+
+<pre><code class="language-bash">.venv/bin/python test_etag.py</code></pre>
+
+<pre><code class="language-text">First request ETag: "ba857389042ec26a390d9cf043f7c23b", body: {'email': 'alice@example.com', 'name': 'Alice'}
+Second request returned 304 as expected (ETag on 304: "ba857389042ec26a390d9cf043f7c23b")
+PUT updated the resource, new ETag: "bd76ce78756dda3429d43807de64fe40"
+Third request ETag: "bd76ce78756dda3429d43807de64fe40", Status: 200, body: {'email': 'alice@new.example.com', 'name': 'Alice'}
+Fourth request returned 304 with new ETag as expected
+test_etag.py exit code: 0</code></pre>
+
+<p class="site-block-paragraph">All asserts passed. The ETag on the first 304 equals the one the client sent (the test does not print or check the ETag on the second 304), and the tag changed only after the content changed.</p>
+
+<h2>FAQ</h2>
+
+<h3>Can ETags be used with POST or PUT requests?</h3>
+
+<p class="site-block-paragraph">RFC 9110 describes If-Match as the header for state-changing methods: it exists to prevent accidental overwrites when several clients edit the same resource in parallel, and it uses strong comparison. The PUT handler in our Flask app does not check If-Match. It only returns the new ETag, so the run does not show the 412 path.</p>
+
+<h3>Is If-Modified-Since a replacement for ETag?</h3>
+
+<p class="site-block-paragraph">If you send both, RFC 9110 tells the server to ignore If-Modified-Since when If-None-Match is present. The RFC also lists cases where an entity tag is more reliable than a date, such as changes within the same second. Our run tested only ETags.</p>
+
+<h3>What if the same ETag appears on two different servers?</h3>
+
+<p class="site-block-paragraph">With a pure content hash, the tag depends only on the bytes that go into the hash. We did not run two servers with the same content. What the run shows is that md5sum on the command line reproduced each server's tag from that server's own content: the Go tag from the resource text, and the Flask tag from the sorted JSON.</p>
+
+<h3>Can proxies interfere with 304 responses?</h3>
+
+<p class="site-block-paragraph">We did not put a proxy in the path, so the run cannot answer this. What we can say is what our servers send: a 304 with ETag, Cache-Control and Date, and no body, which is what RFC 9110 asks of the origin server.</p>
+
+<h3>What happens on an ETag mismatch when the server and client disagree on what changed?</h3>
+
+<p class="site-block-paragraph">A mismatch costs one full response. In the test, the old ETag got a 200 with the new body and the new ETag, and the next request with that new ETag got a 304. A stale tag sent to the Go server also simply got a 200.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110: HTTP Semantics</a></li><li><a href="https://pkg.go.dev/net/http">http package - net/http - Go Packages</a></li><li><a href="https://docs.python.org/3/library/stdtypes.html">Built-in Types</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li><a href="/category/http/">HTTP Requests and Authentication</a></li></ul><p><a href="/category/http/">More in HTTP Requests and Authentication</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>
