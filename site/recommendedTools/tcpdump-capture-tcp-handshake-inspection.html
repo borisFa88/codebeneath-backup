@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>Using tcpdump to Capture and Inspect TCP Three-Way Handshake | Code Beneath</title>
+<meta name="description" content="A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped." />
+<link rel="canonical" href="https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="Using tcpdump to Capture and Inspect TCP Three-Way Handshake | Code Beneath" />
+<meta property="og:description" content="A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped." />
+<meta property="og:url" content="https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="Using tcpdump to Capture and Inspect TCP Three-Way Handshake | Code Beneath" />
+<meta name="twitter:description" content="A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Using tcpdump to Capture and Inspect TCP Three-Way Handshake", "name": "Using tcpdump to Capture and Inspect TCP Three-Way Handshake", "description": "A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped.", "url": "https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html", "inLanguage": "en-US", "dateModified": "2026-12-28", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "Using tcpdump to Capture and Inspect TCP Three-Way Handshake", "item": "https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/tools/">Development Tools</a></nav>
+<h1 class="site-block-post-title">Using tcpdump to Capture and Inspect TCP Three-Way Handshake</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-28">December 28, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> Start <code>sudo tcpdump -i lo -n 'tcp port 9999'</code>, then open a connection to that port. On our runner the first three captured packets were the handshake: <code>Flags [S]</code> from the client, <code>Flags [S.]</code> from the server with an ack equal to the client's seq plus one, then <code>Flags [.]</code> from the client. A closed port answered the SYN with <code>Flags [R.]</code>. When we silently dropped SYNs with iptables, the client sent 11 SYNs with the same seq and source port, and nc gave up after 136.162 s.</p>
+
+<p class="site-block-paragraph">Every capture below comes from one run on a GitHub Actions ubuntu-24.04 runner (INTEL(R) XEON(R) PLATINUM 8573C, kernel 7.0.0-1020-azure) with tcpdump 4.99.4 and libpcap 1.10.4. Timings are from that single run.</p>
+
+<h2>Why tcpdump and strace Answer Different Questions</h2>
+
+<p class="site-block-paragraph">If you have used <a href="/recommendedTools/linux-strace-debug-system-call-errors.html">strace to debug Linux system call errors</a>, you know it shows the syscall and its return value. Our run traced a Python client and got exactly one line about the connection: <code>connect(...) = 0</code> when a server was listening, and <code>connect(...) = -1 ECONNREFUSED (Connection refused)</code> when nothing was listening. tcpdump showed the packets for the same two situations: a SYN, a SYN-ACK and an ACK for the traced connection to a listening server, and, in a separate nc attempt to the closed port, a SYN answered by an RST.</p>
+
+<p class="site-block-paragraph">So strace tells you what your program got back from the kernel, and tcpdump tells you what was sent and received on the interface. The strace output for both cases, and the capture for the successful one, appear in the strace section further down.</p>
+
+<h2>Installing and Running Tcpdump</h2>
+
+<p class="site-block-paragraph">On Ubuntu, tcpdump comes from apt. We also installed tshark (Wireshark's command-line tool) and netcat-openbsd for the tests below.</p>
+
+<pre><code class="language-bash">sudo apt-get update -qq
+sudo apt-get install -y -qq tcpdump
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tshark netcat-openbsd iptables iproute2 &gt;/dev/null
+tcpdump --version</code></pre>
+
+<pre><code class="language-text">tcpdump version 4.99.4
+libpcap version 1.10.4 (with TPACKET_V3)
+OpenSSL 3.0.13 30 Jan 2024</code></pre>
+
+<p class="site-block-paragraph">Capturing needs root. Run without sudo, tcpdump refused:</p>
+
+<pre><code class="language-text">tcpdump: lo: You don't have permission to perform this capture on that device
+(socket: Operation not permitted)</code></pre>
+
+<p class="site-block-paragraph">These are the basic invocations we ran as root on the runner's network interface, which was <code>eth0</code>. Our script filled in the interface name and stopped each capture after 5 seconds:</p>
+
+<ul>
+  <li><code>tcpdump -i eth0</code></li>
+  <li><code>tcpdump -i eth0 'tcp port 80 and host 192.168.1.100'</code></li>
+  <li><code>tcpdump -i eth0 'tcp[tcpflags] &amp; tcp-syn != 0'</code></li>
+  <li><code>tcpdump -i eth0 -w capture.pcap 'tcp port 22'</code>, then <code>tcpdump -r capture.pcap -v</code></li>
+  <li><code>tcpdump -i eth0 -X 'tcp port 443'</code></li>
+  <li><code>tcpdump -i eth0 -n 'tcp port 8080'</code></li>
+</ul>
+
+<p class="site-block-paragraph">The unfiltered capture caught a complete handshake within the first five seconds. The runner was opening connections to 168.63.129.16 on its own (one of them carried an HTTP request for <code>/machine/?comp=goalstate</code>):</p>
+
+<pre><code class="language-text">listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+18:29:19.420717 IP runnervmdxvd2.ajilkgz4pube1h4tmejhcg14ac.jx.internal.cloudapp.net.33064 &gt; 168.63.129.16.http: Flags [S], seq 1440125314, win 64240, options [mss 1460,sackOK,TS val 5268526 ecr 0,nop,wscale 10], length 0
+18:29:19.421797 IP 168.63.129.16.http &gt; runnervmdxvd2.ajilkgz4pube1h4tmejhcg14ac.jx.internal.cloudapp.net.33064: Flags [S.], seq 929330308, ack 1440125315, win 65535, options [mss 1460,nop,wscale 8,sackOK,TS val 369158648 ecr 5268526], length 0
+18:29:19.421838 IP runnervmdxvd2.ajilkgz4pube1h4tmejhcg14ac.jx.internal.cloudapp.net.33064 &gt; 168.63.129.16.http: Flags [.], ack 1, win 63, options [nop,nop,TS val 5268528 ecr 369158648], length 0</code></pre>
+
+<p class="site-block-paragraph">The other commands did what their filters ask for. Port 80 to 192.168.1.100 and port 8080 matched nothing ("0 packets captured"). The <code>-w</code> run on port 22 wrote a 24-byte file with no packets, so <code>-r</code> printed only its header line. <code>-X</code> on port 443 printed each packet as hex plus ASCII, and the TLS bytes came out as unreadable characters.</p>
+
+<h2>Capturing a Real Three-Way Handshake</h2>
+
+<p class="site-block-paragraph">To capture your own handshake, start a loopback capture as root with <code>tcpdump -i lo -n 'tcp port 9999' -v</code> (our script ran it in the background), start a listener, then connect:</p>
+
+<pre><code class="language-bash">nc -l 127.0.0.1 9999
+nc 127.0.0.1 9999</code></pre>
+
+<pre><code class="language-text">tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+18:29:43.064327 IP (tos 0x0, ttl 64, id 16759, offset 0, flags [DF], proto TCP (6), length 60)
+    127.0.0.1.48928 &gt; 127.0.0.1.9999: Flags [S], cksum 0xfe30 (incorrect -&gt; 0xedae), seq 1960418072, win 65495, options [mss 65495,sackOK,TS val 1543573549 ecr 0,nop,wscale 10], length 0
+18:29:43.064344 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 60)
+    127.0.0.1.9999 &gt; 127.0.0.1.48928: Flags [S.], cksum 0xfe30 (incorrect -&gt; 0x1683), seq 3036676667, ack 1960418073, win 65483, options [mss 65495,sackOK,TS val 3355006961 ecr 1543573549,nop,wscale 10], length 0
+18:29:43.064357 IP (tos 0x0, ttl 64, id 16760, offset 0, flags [DF], proto TCP (6), length 52)
+    127.0.0.1.48928 &gt; 127.0.0.1.9999: Flags [.], cksum 0xfe28 (incorrect -&gt; 0x3f02), ack 1, win 64, options [nop,nop,TS val 1543573549 ecr 3355006961], length 0
+18:29:46.063858 IP (tos 0x0, ttl 64, id 16761, offset 0, flags [DF], proto TCP (6), length 52)
+    127.0.0.1.48928 &gt; 127.0.0.1.9999: Flags [F.], cksum 0xfe28 (incorrect -&gt; 0x334a), seq 1, ack 1, win 64, options [nop,nop,TS val 1543576548 ecr 3355006961], length 0
+...</code></pre>
+
+<p class="site-block-paragraph">The handshake finished within 30 microseconds. The FIN came three seconds later because the nc client did not close on its own: we fed it <code>/dev/null</code> on stdin, it kept the connection open until our 3-second <code>timeout</code> killed it, and its exit status was 124.</p>
+
+<p class="site-block-paragraph">If you do not have nc, this Python script does the same thing with plain sockets:</p>
+
+<pre><code class="language-python">#!/usr/bin/env python3
+import socket
+import sys
+
+def server():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(('127.0.0.1', 9999))
+    s.listen(1)
+    print("Server listening on 127.0.0.1:9999")
+    conn, addr = s.accept()
+    print(f"Accepted connection from {addr}")
+    conn.close()
+    s.close()
+
+def client():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    print("Client connecting to 127.0.0.1:9999")
+    s.connect(('127.0.0.1', 9999))
+    print("Connected")
+    s.close()
+
+if __name__ == '__main__':
+    if len(sys.argv) &gt; 1 and sys.argv[1] == 'server':
+        server()
+    else:
+        client()</code></pre>
+
+<p class="site-block-paragraph">We started the server, then the same loopback capture (<code>tcpdump -i lo -n 'tcp port 9999' -v</code>), then the client:</p>
+
+<pre><code class="language-bash">python3 handshake.py server
+python3 handshake.py client</code></pre>
+
+<pre><code class="language-text">Client connecting to 127.0.0.1:9999
+Connected
+Server listening on 127.0.0.1:9999
+Accepted connection from ('127.0.0.1', 48942)</code></pre>
+
+<pre><code class="language-text">18:29:47.314859 IP (tos 0x0, ttl 64, id 64610, offset 0, flags [DF], proto TCP (6), length 60)
+    127.0.0.1.48942 &gt; 127.0.0.1.9999: Flags [S], cksum 0xfe30 (incorrect -&gt; 0x5dbd), seq 2974515971, win 65495, options [mss 65495,sackOK,TS val 1751412560 ecr 0,nop,wscale 10], length 0
+18:29:47.314872 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 60)
+    127.0.0.1.9999 &gt; 127.0.0.1.48942: Flags [S.], cksum 0xfe30 (incorrect -&gt; 0x4c37), seq 3809934714, ack 2974515972, win 65483, options [mss 65495,sackOK,TS val 3229839467 ecr 1751412560,nop,wscale 10], length 0
+18:29:47.314881 IP (tos 0x0, ttl 64, id 64611, offset 0, flags [DF], proto TCP (6), length 52)
+    127.0.0.1.48942 &gt; 127.0.0.1.9999: Flags [.], cksum 0xfe28 (incorrect -&gt; 0x74b6), ack 1, win 64, options [nop,nop,TS val 1751412560 ecr 3229839467], length 0
+18:29:47.314908 IP (tos 0x0, ttl 64, id 64612, offset 0, flags [DF], proto TCP (6), length 52)
+    127.0.0.1.48942 &gt; 127.0.0.1.9999: Flags [F.], cksum 0xfe28 (incorrect -&gt; 0x74b5), seq 1, ack 1, win 64, options [nop,nop,TS val 1751412560 ecr 3229839467], length 0
+...</code></pre>
+
+<p class="site-block-paragraph">Here the client closes right after connecting, so the FIN follows the ACK within 27 microseconds.</p>
+
+<h2>Decoding Tcpdump Output: Flags and Sequence Numbers</h2>
+
+<p class="site-block-paragraph">Take the Python capture above, one field at a time:</p>
+
+<ul>
+  <li><strong><code>127.0.0.1.48942 &gt; 127.0.0.1.9999</code>:</strong> source address and port, then destination address and port. The last dot-separated number is the port.</li>
+  <li><strong><code>Flags [S]</code>, <code>[S.]</code>, <code>[.]</code>:</strong> SYN, then SYN plus ACK, then ACK alone. Elsewhere in this run tcpdump also printed F (FIN), P (PUSH) and R (RST), combined with the dot for ACK, as in <code>[F.]</code>, <code>[P.]</code> and <code>[R.]</code>.</li>
+  <li><strong><code>seq</code>:</strong> the client opened with seq 2974515971 and the server with seq 3809934714. Each side picked its own starting number.</li>
+  <li><strong><code>ack</code>:</strong> the server's SYN-ACK carries ack 2974515972, which is the client's seq plus one.</li>
+  <li><strong>The third packet:</strong> tcpdump prints <code>ack 1</code> and no seq at all. That 1 is a relative number, explained in the sequence number section below.</li>
+  <li><strong><code>win</code>:</strong> 65495 in the SYN, 65483 in the SYN-ACK, then 64 after the handshake. Both SYNs carry <code>wscale 10</code> in their options, and the later small values are the raw header field before scaling (the Wireshark section shows the scaled value).</li>
+  <li><strong><code>options [...]</code>:</strong> mss, sackOK, timestamps and window scale. On loopback the MSS was 65495; on eth0 it was 1460. These appear without <code>-v</code> too, as the eth0 capture above shows.</li>
+  <li><strong><code>length 0</code>:</strong> no payload. All three handshake packets had length 0.</li>
+  <li><strong>The <code>-v</code> line:</strong> what <code>-v</code> added in our captures is the IP header line (tos, ttl, id, flags, length) and the TCP checksum.</li>
+</ul>
+
+<h2>Reading and Interpreting TCP Flags</h2>
+
+<p class="site-block-paragraph">TCP control bits are defined in RFC 9293. The "Meaning" column below summarizes the RFC's one-line descriptions, and the last column says where each one appeared in this run.</p>
+
+<table>
+  <tr>
+    <th>Flag</th>
+    <th>tcpdump letter</th>
+    <th>Meaning (RFC 9293)</th>
+    <th>Seen in our run</th>
+  </tr>
+  <tr>
+    <td>SYN</td>
+    <td>S</td>
+    <td>Synchronize sequence numbers</td>
+    <td>[S] and [S.] in every handshake</td>
+  </tr>
+  <tr>
+    <td>ACK</td>
+    <td>.</td>
+    <td>Acknowledgment field is significant</td>
+    <td>[.] and combined with others</td>
+  </tr>
+  <tr>
+    <td>FIN</td>
+    <td>F</td>
+    <td>No more data from sender</td>
+    <td>[F.] and [FP.] on close</td>
+  </tr>
+  <tr>
+    <td>RST</td>
+    <td>R</td>
+    <td>Reset the connection</td>
+    <td>[R.] from the closed port</td>
+  </tr>
+  <tr>
+    <td>PSH</td>
+    <td>P</td>
+    <td>Push function</td>
+    <td>[P.] on data packets</td>
+  </tr>
+  <tr>
+    <td>URG</td>
+    <td>U</td>
+    <td>Urgent pointer field is significant</td>
+    <td>not seen</td>
+  </tr>
+</table>
+
+<h2>Real-World Scenario: Connection Refused</h2>
+
+<p class="site-block-paragraph">With nothing listening on port 9999 (<code>ss -ltn</code> listed nothing on that port), we captured a single connection attempt with the same loopback capture, <code>tcpdump -i lo -n 'tcp port 9999' -v</code>, running in the background:</p>
+
+<pre><code class="language-bash">ss -ltn
+nc 127.0.0.1 9999</code></pre>
+
+<pre><code class="language-text">nc exit status: 1
+...
+18:29:48.445082 IP (tos 0x0, ttl 64, id 28413, offset 0, flags [DF], proto TCP (6), length 60)
+    127.0.0.1.48952 &gt; 127.0.0.1.9999: Flags [S], cksum 0xfe30 (incorrect -&gt; 0xebd8), seq 3415346684, win 65495, options [mss 65495,sackOK,TS val 2748645498 ecr 0,nop,wscale 10], length 0
+18:29:48.445095 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 40)
+    127.0.0.1.9999 &gt; 127.0.0.1.48952: Flags [R.], cksum 0xf1f6 (correct), seq 0, ack 3415346685, win 0, length 0
+
+2 packets captured</code></pre>
+
+<p class="site-block-paragraph">Instead of <code>[S.]</code>, the reply is <code>[R.]</code>: RST plus ACK, with seq 0, win 0, and an ack that is the SYN's seq plus one. It came back 13 microseconds after the SYN, and nc exited with status 1. On the syscall side the same situation shows up as ECONNREFUSED, which the connect(2) man page describes as finding no one listening on the remote address.</p>
+
+<h2>Real-World Scenario: Firewall Blocking (Timeout)</h2>
+
+<p class="site-block-paragraph">A dropped SYN gets no reply at all. We first tried to connect to 93.184.216.34 on port 443 for 5 seconds:</p>
+
+<p class="site-block-paragraph">The capture, <code>tcpdump -i eth0 -n 'tcp port 443 and host 93.184.216.34' -v</code>, ran as root in the background while nc tried to connect:</p>
+
+<pre><code class="language-bash">timeout 5 nc -zv 93.184.216.34 443</code></pre>
+
+<pre><code class="language-text">18:29:49.569200 IP (tos 0x0, ttl 64, id 57195, offset 0, flags [DF], proto TCP (6), length 60)
+    10.1.0.50.58550 &gt; 93.184.216.34.443: Flags [S], cksum 0x403c (incorrect -&gt; 0xd5de), seq 1211020369, win 64240, options [mss 1460,sackOK,TS val 2064832795 ecr 0,nop,wscale 10], length 0
+18:29:50.606886 IP (tos 0x0, ttl 64, id 57196, offset 0, flags [DF], proto TCP (6), length 60)
+    10.1.0.50.58550 &gt; 93.184.216.34.443: Flags [S], cksum 0x403c (incorrect -&gt; 0xd1d0), seq 1211020369, win 64240, options [mss 1460,sackOK,TS val 2064833833 ecr 0,nop,wscale 10], length 0
+...
+5 packets captured</code></pre>
+
+<p class="site-block-paragraph">Five SYNs with the same seq, the same source port, and nothing back. The source is the runner's eth0 address, 10.1.0.50. From the client side we cannot tell where the packets were lost, only that no reply arrived within those 5 seconds.</p>
+
+<p class="site-block-paragraph">To watch the full retry cycle without depending on an outside host, we dropped SYNs to a local port with iptables and let nc run until the kernel gave up. While the rule was in place, <code>tcpdump -i lo -n -tt 'tcp port 9998'</code> ran as root in the background:</p>
+
+<pre><code class="language-bash">sysctl net.ipv4.tcp_syn_retries
+sysctl net.ipv4.tcp_syn_linear_timeouts
+sudo iptables -A INPUT -i lo -p tcp --dport 9998 --syn -j DROP
+nc -zv 127.0.0.1 9998
+sudo iptables -D INPUT -i lo -p tcp --dport 9998 --syn -j DROP</code></pre>
+
+<pre><code class="language-text">net.ipv4.tcp_syn_retries = 6
+net.ipv4.tcp_syn_linear_timeouts = 4
+nc: connect to 127.0.0.1 port 9998 (tcp) failed: Connection timed out
+nc exit status: 1
+...
+1798482595.696343 IP 127.0.0.1.44994 &gt; 127.0.0.1.9998: Flags [S], seq 1850965754, win 65495, options [mss 65495,sackOK,TS val 3358987612 ecr 0,nop,wscale 10], length 0
+1798482596.750893 IP 127.0.0.1.44994 &gt; 127.0.0.1.9998: Flags [S], seq 1850965754, win 65495, options [mss 65495,sackOK,TS val 3358988667 ecr 0,nop,wscale 10], length 0
+...
+1798482663.758893 IP 127.0.0.1.44994 &gt; 127.0.0.1.9998: Flags [S], seq 1850965754, win 65495, options [mss 65495,sackOK,TS val 3359055675 ecr 0,nop,wscale 10], length 0
+
+11 packets captured</code></pre>
+
+<p class="site-block-paragraph">The gaps between SYNs, computed by awk from those timestamps (offsets count from the first SYN):</p>
+
+<pre><code class="language-text">SYN 2 at +1.055s (gap 1.055s)
+SYN 3 at +2.079s (gap 1.024s)
+SYN 4 at +3.103s (gap 1.024s)
+SYN 5 at +4.127s (gap 1.024s)
+SYN 6 at +5.151s (gap 1.024s)
+SYN 7 at +7.199s (gap 2.048s)
+SYN 8 at +11.231s (gap 4.032s)
+SYN 9 at +19.423s (gap 8.192s)
+SYN 10 at +35.807s (gap 16.384s)
+SYN 11 at +68.063s (gap 32.256s)
+total SYNs: 11
+nc wall time: 136.162 s</code></pre>
+
+<p class="site-block-paragraph">On this kernel the backoff was not exponential from the start. The first five gaps were about one second each, then they doubled: 2, 4, 8, 16, 32 seconds. The kernel documentation describes <code>tcp_syn_linear_timeouts</code> as the number of SYN retransmissions that use a linear backoff timeout before the kernel switches to an exponential backoff timeout, which matches what we measured. Note that <code>tcp_syn_retries</code> was 6, yet the client sent 11 SYNs in total, so do not read that sysctl alone as the number of SYNs you will see. The last SYN went out at +68.063 s, and nc reported "Connection timed out" at 136.162 s.</p>
+
+<p class="site-block-paragraph">The pattern in the capture is the signature: the same seq and the same source port repeated, with growing gaps and no reply.</p>
+
+<h2>Capturing to a File and Analyzing Later with Wireshark</h2>
+
+<p class="site-block-paragraph">tcpdump's <code>-w</code> writes raw packets to a pcap file that tcpdump, tshark or the Wireshark GUI can read later. This is the version that ran:</p>
+
+<pre><code class="language-bash"># Capture for 30 seconds into one file, then stop
+# (-G alone keeps rotating and overwrites capture.pcap every 30 s; -W 1 stops after the first file)
+sudo tcpdump -i eth0 'tcp port 443' -w capture.pcap -G 30 -W 1
+
+# View the file with tcpdump
+tcpdump -r capture.pcap -v
+
+# View the file with tshark (Wireshark's command-line version)
+tshark -r capture.pcap
+
+# Open in Wireshark GUI (if installed)
+wireshark capture.pcap &amp;</code></pre>
+
+<p class="site-block-paragraph">The <code>-W 1</code> matters. The man page says that with <code>-G</code> and no time format in the file name, each new file overwrites the previous one. <code>-W</code> limits the number of rotated files, and tcpdump exits when it reaches the limit. In our run we made one HTTPS request to example.com at about 2 s and a second one at about 32 s:</p>
+
+<pre><code class="language-text">curl http_code=200
+curl (after 30 s) http_code=200
+tcpdump exit status (0 = exited by itself, 124 = killed by safety timeout): 0
+tcpdump wall time: 33.0 s
+...
+Maximum file limit reached: 1
+52 packets captured
+75 packets received by filter
+0 packets dropped by kernel
+-rw-r--r-- 1 tcpdump tcpdump 14226 Dec 28 18:32 capture.pcap</code></pre>
+
+<p class="site-block-paragraph">tcpdump stopped by itself at 33.0 s. It reported 52 packets captured, and reading the file back printed 51 lines. The file opened with the handshake to example.com. tshark shows the same packets in its own format:</p>
+
+<pre><code class="language-text">    1   0.000000    10.1.0.50 → 172.66.147.243 TCP 74 41502 → 443 [SYN] Seq=0 Win=64240 Len=0 MSS=1460 SACK_PERM TSval=1962183750 TSecr=0 WS=1024
+    2   0.008978 172.66.147.243 → 10.1.0.50    TCP 74 443 → 41502 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0 MSS=1400 SACK_PERM TSval=1848448809 TSecr=1962183750 WS=8192
+    3   0.009004    10.1.0.50 → 172.66.147.243 TCP 66 41502 → 443 [ACK] Seq=1 Ack=1 Win=64512 Len=0 TSval=1962183759 TSecr=1848448809
+    4   0.010699    10.1.0.50 → 172.66.147.243 TLSv1 583 Client Hello (SNI=example.com)</code></pre>
+
+<p class="site-block-paragraph">Two differences from tcpdump are worth knowing. tshark shows relative sequence numbers even on the SYN (Seq=0), while tcpdump printed the SYN's real seq 3353780789. And for the third packet tcpdump printed <code>win 63</code> while tshark printed <code>Win=64512</code>, which is 63 times 1024 (the client's window scale, shown as WS=1024). We did not open the Wireshark GUI on the runner.</p>
+
+<h2>Filtering for Specific Handshake Scenarios</h2>
+
+<p class="site-block-paragraph">These are the flag filters we ran:</p>
+
+<pre><code class="language-bash"># All SYN packets (connection initiations)
+sudo tcpdump -i eth0 'tcp[tcpflags] &amp; tcp-syn != 0'
+
+# All RST packets (connection resets)
+sudo tcpdump -i eth0 'tcp[tcpflags] &amp; tcp-rst != 0'
+
+# SYN packets that are not SYN-ACK (initial SYN only)
+sudo tcpdump -i eth0 'tcp[tcpflags] &amp; tcp-syn != 0 and tcp[tcpflags] &amp; tcp-ack = 0'
+
+# Packets with specific flags using tcpflags
+sudo tcpdump -i eth0 'tcp[tcpflags] = 0x02'   # SYN only (0x02)
+sudo tcpdump -i eth0 'tcp[tcpflags] = 0x12'   # SYN-ACK (0x10 | 0x02)
+sudo tcpdump -i eth0 'tcp[tcpflags] = 0x10'   # ACK only (0x10)
+
+# Packets with payload (data, not just handshake):
+# IP total length - IP header length - TCP header length != 0
+sudo tcpdump -i eth0 'tcp and (((ip[2:2] - ((ip[0]&amp;0xf)&lt;&lt;2)) - ((tcp[12]&amp;0xf0)&gt;&gt;2)) != 0)'
+
+# Connection attempts to multiple ports (port scanning detection)
+sudo tcpdump -i eth0 'tcp[tcpflags] &amp; tcp-syn != 0 and tcp[tcpflags] &amp; tcp-ack = 0'</code></pre>
+
+<p class="site-block-paragraph">To check what each one matches, we ran each filter on lo (with <code>and port 9999</code> added) during one handshake.py connection. The full connection is six packets: S, S., ., F., F., .</p>
+
+<ul>
+  <li><code>tcp[tcpflags] &amp; tcp-syn != 0</code>: 2 packets, the <code>[S]</code> and the <code>[S.]</code>.</li>
+  <li><code>tcp[tcpflags] &amp; tcp-rst != 0</code>: 0 packets.</li>
+  <li><code>tcp-syn != 0 and tcp-ack = 0</code>: 1 packet, the client's <code>[S]</code>.</li>
+  <li><code>tcp[tcpflags] = 0x02</code>: 1 packet, the <code>[S]</code>.</li>
+  <li><code>tcp[tcpflags] = 0x12</code>: 1 packet, the <code>[S.]</code>.</li>
+  <li><code>tcp[tcpflags] = 0x10</code>: 2 packets, the handshake ACK and the final ACK. The FINs carry ACK too, but 0x10 is an exact match, so they are excluded.</li>
+  <li>The payload filter: 0 packets, since that connection sent no data.</li>
+</ul>
+
+<p class="site-block-paragraph">The exact-match ACK filter printed the handshake ACK differently from an unfiltered capture:</p>
+
+<pre><code class="language-text">18:33:28.003824 IP 127.0.0.1.48318 &gt; 127.0.0.1.9999: Flags [.], ack 2783454308, win 64, options [nop,nop,TS val 2702328035 ecr 1192857778], length 0
+18:33:28.003973 IP 127.0.0.1.48318 &gt; 127.0.0.1.9999: Flags [.], ack 2, win 64, options [nop,nop,TS val 2702328035 ecr 1192857779], length 0</code></pre>
+
+<p class="site-block-paragraph">In the unfiltered captures, the same packet printed as <code>ack 1</code>. Here, with the SYN and SYN-ACK filtered out, it printed as the full number.</p>
+
+<p class="site-block-paragraph">To test the payload filter with data, nc sent "hello" plus a newline. The filter kept only the 6-byte data packet:</p>
+
+<pre><code class="language-text">server received: hello
+...
+18:33:30.394141 IP 127.0.0.1.51448 &gt; 127.0.0.1.9999: Flags [P.], seq 1348612637:1348612643, ack 112380146, win 64, options [nop,nop,TS val 2481219286 ecr 1388734670], length 6
+
+1 packet captured</code></pre>
+
+<p class="site-block-paragraph">The same kind of connection unfiltered showed 8 packets: the handshake, the data packet, its ACK, and the close.</p>
+
+<p class="site-block-paragraph">The last recipe in the file, labelled port scanning detection, is the same filter as "initial SYN only". It shows connection attempts; it does not detect scanning by itself.</p>
+
+<h2>Understanding Sequence Number Increments</h2>
+
+<p class="site-block-paragraph">In every handshake in this run, the SYN-ACK's ack was the client's seq plus one, and the RST's ack was the SYN's seq plus one, even though the SYN carried no data (length 0). RFC 9293 explains why: when SYN is set, the sequence number is the initial sequence number and the first data octet is ISN+1. The SYN itself takes up one sequence number.</p>
+
+<p class="site-block-paragraph">After the handshake, data moves the numbers by its length. In the "hello" connection, the client's data packet was <code>seq 1:7</code> with length 6, and the server answered <code>ack 7</code>.</p>
+
+<p class="site-block-paragraph">By default, tcpdump printed the SYN and the SYN-ACK with absolute numbers and switched to relative numbers after that, which is why the third packet shows <code>ack 1</code>. With <code>-S</code> it prints absolute numbers throughout. We captured one handshake with <code>tcpdump -i lo -n 'tcp port 9999'</code> and another with <code>-S</code> added. First without, then with:</p>
+
+<pre><code class="language-text">18:33:37.785746 IP 127.0.0.1.51464 &gt; 127.0.0.1.9999: Flags [S], seq 2790417644, win 65495, options [mss 65495,sackOK,TS val 281738464 ecr 0,nop,wscale 10], length 0
+18:33:37.785762 IP 127.0.0.1.9999 &gt; 127.0.0.1.51464: Flags [S.], seq 1334614275, ack 2790417645, win 65483, options [mss 65495,sackOK,TS val 264880726 ecr 281738464,nop,wscale 10], length 0
+18:33:37.785775 IP 127.0.0.1.51464 &gt; 127.0.0.1.9999: Flags [.], ack 1, win 64, options [nop,nop,TS val 281738464 ecr 264880726], length 0</code></pre>
+
+<pre><code class="language-text">18:33:39.047033 IP 127.0.0.1.46514 &gt; 127.0.0.1.9999: Flags [S], seq 4284658620, win 65495, options [mss 65495,sackOK,TS val 1368821963 ecr 0,nop,wscale 10], length 0
+18:33:39.047050 IP 127.0.0.1.9999 &gt; 127.0.0.1.46514: Flags [S.], seq 376963363, ack 4284658621, win 65483, options [mss 65495,sackOK,TS val 1985606056 ecr 1368821963,nop,wscale 10], length 0
+18:33:39.047063 IP 127.0.0.1.46514 &gt; 127.0.0.1.9999: Flags [.], ack 376963364, win 64, options [nop,nop,TS val 1368821963 ecr 1985606056], length 0</code></pre>
+
+<p class="site-block-paragraph">With <code>-S</code>, the third packet's ack is 376963364, the server's ISN plus one, which is what the relative "1" stood for.</p>
+
+<h2>Connecting the Handshake to TCP Listen Backlog</h2>
+
+<p class="site-block-paragraph">A server that receives SYNs faster than it can complete handshakes runs into its listen queues, which we cover in <a href="/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html">TCP connection backlog and listen queue when SYN_RECV fills up</a>. This run did not load a server, but it did read the relevant settings and counters on the runner:</p>
+
+<pre><code class="language-bash">sysctl net.ipv4.tcp_max_syn_backlog
+sysctl net.ipv4.tcp_syncookies</code></pre>
+
+<pre><code class="language-text">net.ipv4.tcp_max_syn_backlog = 512
+net.ipv4.tcp_syncookies = 1
+SyncookiesSent 0
+ListenOverflows 0
+ListenDrops 0
+TCPReqQFullDrop 0
+TCPFastOpenListenOverflow 0</code></pre>
+
+<p class="site-block-paragraph">The counters come from the TcpExt lines in <code>/proc/net/netstat</code>, so queue trouble on the server side can be checked there in addition to the wire. All counters were 0 because nothing in this run filled a queue.</p>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph"><strong>Mistake 1: Forgetting sudo.</strong> Without root, tcpdump printed "You don't have permission to perform this capture on that device (socket: Operation not permitted)" and captured nothing.</p>
+
+<p class="site-block-paragraph"><strong>Mistake 2: Capturing on the wrong interface.</strong> The runner had <code>lo</code>, <code>eth0</code>, <code>ens1</code> and <code>docker0</code> (<code>ip -br link</code> lists them). Our 127.0.0.1 handshakes were captured with <code>-i lo</code>, and traffic to outside hosts with <code>-i eth0</code>, where the local address was 10.1.0.50. Pick the interface the traffic actually uses.</p>
+
+<p class="site-block-paragraph"><strong>Mistake 3: Mixing up seq and ack.</strong> seq is this side's position in its own byte stream; ack is the next number it expects from the other side. In the handshake that means ack is the other side's ISN plus one, as every capture above shows.</p>
+
+<p class="site-block-paragraph"><strong>Mistake 4: Not filtering.</strong> An unfiltered capture on the runner's eth0 picked up traffic to 168.63.129.16 that our script did not start, within the first five seconds. Add a port or host filter so your own connection is not buried.</p>
+
+<p class="site-block-paragraph"><strong>Mistake 5: Using <code>-G</code> without <code>-W</code>.</strong> Without a time format in the file name, each rotation overwrites the same file, according to the man page. With <code>-W 1</code>, our capture stopped after one file with "Maximum file limit reached: 1".</p>
+
+<p class="site-block-paragraph"><strong>Mistake 6: Reading "cksum ... (incorrect -&gt; ...)" as corruption.</strong> With <code>-v</code>, many packets were marked incorrect, on lo and on eth0: packets the runner sent, and also a 2908-byte packet arriving from 172.66.147.243. Others, such as the RST on lo, were marked correct. The connections that completed worked normally: the loopback handshakes finished and both HTTPS requests returned 200. In these captures the flag did not mean the packets were broken.</p>
+
+<p class="site-block-paragraph"><strong>Mistake 7: Expecting the nc client to close by itself.</strong> <code>nc 127.0.0.1 9999</code> with stdin from <code>/dev/null</code> kept the connection open until our timeout killed it. In the payload test, <code>printf 'hello\n' | nc -N 127.0.0.1 9999</code> sent its FIN right after the data.</p>
+
+<h2>Integration with Strace and Other Tools</h2>
+
+<p class="site-block-paragraph">To see both layers for one connection, we started <code>tcpdump -i lo 'tcp port 9999' -w /tmp/capture.pcap</code> as root in the background, ran the server normally and the client under strace, then read the file back:</p>
+
+<pre><code class="language-bash">python3 handshake.py server
+strace -e trace=network,connect python3 handshake.py client
+tcpdump -r /tmp/capture.pcap -n</code></pre>
+
+<pre><code class="language-text">socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_IP) = 3
+connect(3, {sa_family=AF_INET, sin_port=htons(9999), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+Client connecting to 127.0.0.1:9999
+Connected</code></pre>
+
+<pre><code class="language-text">reading from file /tmp/capture.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+18:33:40.355636 IP 127.0.0.1.46516 &gt; 127.0.0.1.9999: Flags [S], seq 509932169, win 65495, options [mss 65495,sackOK,TS val 2887110871 ecr 0,nop,wscale 10], length 0
+18:33:40.355654 IP 127.0.0.1.9999 &gt; 127.0.0.1.46516: Flags [S.], seq 3288527176, ack 509932170, win 65483, options [mss 65495,sackOK,TS val 891559991 ecr 2887110871,nop,wscale 10], length 0
+18:33:40.355668 IP 127.0.0.1.46516 &gt; 127.0.0.1.9999: Flags [.], ack 1, win 64, options [nop,nop,TS val 2887110871 ecr 891559991], length 0
+...</code></pre>
+
+<p class="site-block-paragraph">With no server running, <code>strace -e trace=connect python3 handshake.py client</code> showed the refused case (no capture ran for this attempt):</p>
+
+<pre><code class="language-text">connect(3, {sa_family=AF_INET, sin_port=htons(9999), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 ECONNREFUSED (Connection refused)
+...
+ConnectionRefusedError: [Errno 111] Connection refused</code></pre>
+
+<p class="site-block-paragraph">Across the run, the three outcomes lined up like this. connect() returned 0 when the capture showed SYN, SYN-ACK and ACK. It returned ECONNREFUSED with nothing listening; in a separate nc attempt to the same closed port, the capture showed the SYN answered by an RST. When SYNs were dropped, the capture showed 11 SYNs and nc reported "Connection timed out" after 136.162 s.</p>
+
+<h2>Handshakes Below the HTTP Layer: TCP Primitives</h2>
+
+<p class="site-block-paragraph">The handshake belongs to TCP, not HTTP. In the example.com capture, the TCP handshake (frames 1 to 3) completed before the TLS Client Hello in frame 4, and tshark labelled the TLS messages that followed. The same three packets appear under any TCP client, including the Go servers in <a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go with runnable echo server examples</a>. For what happens after the TCP handshake on an HTTPS connection, see <a href="/programmerStories/tls-mtls-handshake-explained.html">TLS and mTLS handshake explained with a runnable example</a>.</p>
+
+<h2>Advanced Flags and Options</h2>
+
+<p class="site-block-paragraph">These are the options used in this run, with what they did here:</p>
+
+<ul>
+  <li><strong><code>-i IFACE</code>:</strong> choose the interface (<code>lo</code> for 127.0.0.1, <code>eth0</code> for outside traffic on our runner).</li>
+  <li><strong>-n:</strong> no name lookups. Compare <code>10.1.0.50</code> and <code>443</code> with <code>runnervmdxvd2...cloudapp.net</code> and <code>https</code> in the captures without <code>-n</code>.</li>
+  <li><strong>-v:</strong> adds the IP header line (tos, ttl, id, length) and the checksum. TCP options showed up without it.</li>
+  <li><strong>-X:</strong> hex and ASCII dump of each packet.</li>
+  <li><strong>-S:</strong> absolute sequence numbers in every packet.</li>
+  <li><strong>-tt:</strong> timestamps as seconds since the Unix epoch, which made the SYN gaps easy to compute.</li>
+  <li><strong>-w FILE / -r FILE:</strong> write a pcap file and read it back.</li>
+  <li><strong>-G SECONDS -W 1:</strong> capture one time-limited file and exit.</li>
+</ul>
+
+<p class="site-block-paragraph">Every capture in this run reported "snapshot length 262144 bytes" without us setting <code>-s</code>. Our other tool walkthroughs, including the strace one linked above, are in the <a href="/category/tools/">tools category</a>.</p>
+
+<h2>FAQ</h2>
+
+<h3>How can you tell if a firewall is blocking a connection?</h3>
+<p class="site-block-paragraph">From the client side, look for repeated SYNs with the same seq and source port and nothing coming back. That is what both our iptables DROP test and the 93.184.216.34 attempt showed. The client capture tells you no reply arrived; it does not tell you where the packet was dropped. A closed port behaves differently: it answered with <code>[R.]</code> immediately.</p>
+
+<h3>Why are there multiple SYN packets with the same sequence number?</h3>
+<p class="site-block-paragraph">They are retransmissions of the same connection attempt, sent because no SYN-ACK arrived. On our kernel, with <code>tcp_syn_retries = 6</code> and <code>tcp_syn_linear_timeouts = 4</code>, there were 11 SYNs: five gaps of about 1 s, then 2, 4, 8, 16 and 32 s. nc gave up at 136.162 s.</p>
+
+<h3>Can tcpdump see HTTPS traffic?</h3>
+<p class="site-block-paragraph">You see the TCP handshake and the encrypted bytes. In our example.com capture, tshark identified the Client Hello, including the server name (SNI=example.com), then the Server Hello, and after that records labelled "Change Cipher Spec" and "Application Data". The <code>-X</code> dump of port 443 traffic showed no readable content.</p>
+
+<h3>What is MSS and where does it show up in tcpdump?</h3>
+<p class="site-block-paragraph">MSS appears in the options of the SYN and SYN-ACK, with or without <code>-v</code>. Our runner advertised <code>mss 1460</code> on eth0 and <code>mss 65495</code> on loopback, and the example.com server answered with <code>mss 1400</code>.</p>
+
+<h3>How do you capture only the handshake packets, not the data?</h3>
+<p class="site-block-paragraph">Use the flag filters from the filtering section. On loopback, <code>tcp[tcpflags] &amp; tcp-syn != 0</code> caught the SYN and the SYN-ACK, <code>tcp[tcpflags] = 0x02</code> only the SYN, and <code>tcp[tcpflags] = 0x12</code> only the SYN-ACK. The final handshake ACK has no flag of its own beyond ACK, so <code>tcp[tcpflags] = 0x10</code> catches it together with other pure ACKs.</p>
+
+<h3>Can tcpdump show application-level errors like HTTP 500?</h3>
+<p class="site-block-paragraph">For plain HTTP on port 80, tcpdump decoded the first line of each message without extra flags. Our eth0 capture showed <code>HTTP: GET /machine/?comp=goalstate HTTP/1.1</code> and <code>HTTP: HTTP/1.1 200 OK</code>. Over HTTPS the payload is encrypted, so you will not see the status code.</p>
+
+<h3>What does window size (win) mean in tcpdump output?</h3>
+<p class="site-block-paragraph">It is the receive window field from the TCP header, as tcpdump prints it. After the handshake it is the raw value before window scaling. In our example.com capture, tcpdump showed <code>win 63</code> where tshark showed <code>Win=64512</code>, which is 63 times the client's scale factor of 1024. On loopback, the SYN advertised 65495 and later packets showed 64 with <code>wscale 10</code>.</p>
+
+<h3>How do you correlate tcpdump output with application logs?</h3>
+<p class="site-block-paragraph">Match on timestamps. We used <code>-tt</code>, which prints seconds since the Unix epoch, and the same idea works with the default time-of-day stamps. In our drop test, nc's "Connection timed out" came after the last SYN in the capture, which is the kind of match you are looking for.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://www.tcpdump.org/manpages/tcpdump.1.html">Man page of TCPDUMP</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9293.html">RFC 9293: Transmission Control Protocol (TCP)</a></li><li><a href="https://man7.org/linux/man-pages/man2/connect.2.html">connect(2) - Linux manual page</a></li><li><a href="https://docs.kernel.org/networking/ip-sysctl.html">IP Sysctl - The Linux Kernel documentation</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/recommendedTools/linux-strace-debug-system-call-errors.html">Using strace to Debug Linux System Call Errors: Permission Denied and EADDRINUSE</a></li><li><a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss</a></li></ul><p><a href="/category/tools/">More in Development Tools</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>

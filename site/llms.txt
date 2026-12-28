@@ -39,6 +39,7 @@ The measured articles carry code we compiled and ran on Linux, with the output, 
 - [TCP Connection Backlog and Listen Queue: When SYN_RECV Fills Up](https://codebeneath.com/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html): With somaxconn lowered to 8, 40 of 50 Go dials to a slow Linux server timed out and ListenOverflows rose by 80: a TCP listen backlog overflow we ran.
 - [UDP Socket Connect and Filtering: Sending to Unconnected Endpoints](https://codebeneath.com/notOnlyHttp/udp-connect-socket-filtering-example.html): We ran a UDP connect example on Linux: connected socket filtering dropped a stranger's datagram and ICMP unreachable gave ECONNREFUSED; an unconnected one hung.
 - [HTTP ETag and Conditional Requests: If-None-Match and 304 Responses](https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html): An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag.
+- [Using tcpdump to Capture and Inspect TCP Three-Way Handshake](https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html): A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped.
 
 ## Author
 - [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.

@@ -944,8 +944,9 @@
         "/nonJava/jvm-garbage-collection-explained.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Java reflection method invoke performance overhead: JMH benchmark code, MethodHandle caching strategies, GC pressure analysis and direct call comparison."
     },
     {
       "id": "go-channel-goroutine-leak-detection-example",
@@ -964,8 +965,9 @@
         "/nonJava/go-defer-order-stack-unwinding.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Learn to detect and fix go channel goroutine leak blocked send receive example issues in concurrent Go applications with practical code solutions."
     },
     {
       "id": "python-context-manager-resource-cleanup-internals",
@@ -984,8 +986,9 @@
         "/category/languages/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Python context manager with statement __enter__ __exit__ example: internals, custom managers, exception handling, and async resource cleanup patterns."
     },
     {
       "id": "spring-request-context-holder-async-threadlocal",
@@ -1004,8 +1007,9 @@
         "/category/spring-alternatives/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Learn why Spring RequestContextHolder thread local async task example fails in background handlers and how to properly propagate request context across threads."
     },
     {
       "id": "linux-inode-file-descriptor-leak-detection",
@@ -1024,8 +1028,9 @@
         "/recommendedTools/linux-strace-debug-system-call-errors.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "Learn to detect and diagnose Linux inode leaks and file descriptor exhaustion with practical examples and debugging techniques for production systems."
     },
     {
       "id": "tls-certificate-chain-validation-root-ca-store",
@@ -1044,8 +1049,9 @@
         "/category/security/"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "needs_review",
+      "auto": true,
+      "meta_description": "TLS certificate chain validation and root CA store location: how to verify certificates on Linux, macOS, Windows with Go and Python examples."
     },
     {
       "id": "tcpdump-capture-tcp-handshake-inspection",
@@ -1062,6 +1068,259 @@
       "internal_links": [
         "/recommendedTools/linux-strace-debug-system-call-errors.html",
         "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html"
+      ],
+      "priority": 5,
+      "status": "published",
+      "auto": true,
+      "meta_description": "A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped."
+    },
+    {
+      "id": "tcp-time-wait-port-reuse-so-reuseaddr",
+      "cluster": "sockets",
+      "title": "TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close",
+      "slug": "tcp-time-wait-port-reuse-so-reuseaddr",
+      "target_keyword": "tcp time wait so reuseaddr port already in use example",
+      "intent": "Developer running local tests repeatedly hits bind error, needs to understand TIME_WAIT and when SO_REUSEADDR actually w",
+      "competitors": [
+        "stackoverflow.com posts about SO_REUSEADDR",
+        "man7.org documentation",
+        "networkedge blog posts"
+      ],
+      "beat_strategy": "Provide full runnable server-client examples in Go and C showing exact timing of TIME_WAIT, demonstrate SO_REUSEADDR behavior across OS platforms (Linux vs macOS), include tcpdump output showing the state transitions, and FAQ on why immediate reconnect fails even with the flag set",
+      "internal_links": [
+        "/notOnlyHttp/tcp-socket-graceful-shutdown-go.html",
+        "/notOnlyHttp/tcp-udp-socket.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "udp-multicast-join-group-filtering-example",
+      "cluster": "sockets",
+      "title": "UDP Multicast Groups and Membership Joins: Filtering Packets by Group",
+      "slug": "udp-multicast-join-group-filtering-example",
+      "target_keyword": "udp multicast join group ip mreq filtering example golang c",
+      "intent": "Developer needs to implement UDP multicast listener or broadcaster, confused about IP_ADD_MEMBERSHIP and packet filterin",
+      "competitors": [
+        "beej.us networking guide",
+        "golang net package docs",
+        "various blog posts scattered across medium"
+      ],
+      "beat_strategy": "Full working multicast sender and receiver in Go and C with IP_ADD_MEMBERSHIP calls, explain why packets leak if membership not set, show how to listen on specific interface vs any interface, demonstrate multicast TTL implications, include table comparing multicast vs broadcast vs unicast trade-offs",
+      "internal_links": [
+        "/notOnlyHttp/udp-datagram-size-fragmentation-example.html",
+        "/notOnlyHttp/tcp-udp-socket.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "tcp-cork-push-packet-boundaries-example",
+      "cluster": "sockets",
+      "title": "TCP_CORK and TCP_PUSH: Controlling Packet Transmission Boundaries",
+      "slug": "tcp-cork-push-packet-boundaries-example",
+      "target_keyword": "tcp cork tcp push linux packet transmission timing example",
+      "intent": "Systems engineer tuning throughput wants to understand packet batching without full knowledge of kernel buffering mechan",
+      "competitors": [
+        "kernel documentation",
+        "lwn.net articles",
+        "sparse blog coverage"
+      ],
+      "beat_strategy": "Runnable Linux examples showing TCP_CORK + TCP_PUSH with tcpdump output capturing actual packet boundaries, demonstrate performance difference on throughput-heavy workload, explain when to use each option vs Nagle disabling, include comparison with TCP_NODELAY",
+      "internal_links": [
+        "/notOnlyHttp/tcp-nagle-algorithm-tcp-nodelay-example.html",
+        "/recommendedTools/linux-strace-debug-system-call-errors.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "http-head-request-content-length-validation",
+      "cluster": "http",
+      "title": "HTTP HEAD Requests and Content-Length Validation: Safe Probing Without Body",
+      "slug": "http-head-request-content-length-validation",
+      "target_keyword": "http head request method content length validation example",
+      "intent": "Developer building HTTP client library or CDN checker needs safe way to validate remote file size without downloading fu",
+      "competitors": [
+        "mdn web docs redirect page",
+        "scattered stackoverflow answers",
+        "generic curl tutorials"
+      ],
+      "beat_strategy": "Full HTTP client implementation showing HEAD vs GET difference in runnable code (Go and Python), demonstrate Content-Length parsing edge cases (missing, invalid, mismatched), show gotcha where server returns different Content-Length on HEAD vs GET, include table of cache behavior differences",
+      "internal_links": [
+        "/handlingHttpRequest/how-to-read-dynamic-http-type.html",
+        "/category/http/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "http-set-cookie-domain-path-scope-matching",
+      "cluster": "http",
+      "title": "HTTP Set-Cookie and Domain Path Scope: Cookie Leakage and Matching Rules",
+      "slug": "http-set-cookie-domain-path-scope-matching",
+      "target_keyword": "http set-cookie domain path scope matching rules example",
+      "intent": "Full-stack developer or security tester needs to understand exact cookie matching logic to debug leaks or implement corr",
+      "competitors": [
+        "mdn guide with limited examples",
+        "owasp top 10 papers",
+        "medium posts on cookie security"
+      ],
+      "beat_strategy": "Provide Go or Python server sending Set-Cookie with various domain and path combinations, show browser-like matching algorithm with test cases, demonstrate subdomain matching edge cases (domain=.example.com vs domain=example.com), include security gotcha about SameSite=None and Secure flag requirements",
+      "internal_links": [
+        "/handlingHttpRequest/token-based-security-in-web-applications.html",
+        "/category/http/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "http-429-retry-after-rate-limit-backoff",
+      "cluster": "http",
+      "title": "HTTP 429 Too Many Requests and Retry-After Header: Rate Limit Backoff",
+      "slug": "http-429-retry-after-rate-limit-backoff",
+      "target_keyword": "http 429 too many requests retry after header example backoff",
+      "intent": "API consumer building resilient client needs to handle rate limiting correctly with proper backoff and retry delay parsi",
+      "competitors": [
+        "api documentation scattered across sites",
+        "httpstatuses.com minimal info",
+        "generic retry libraries"
+      ],
+      "beat_strategy": "Full runnable HTTP client showing 429 handling with Retry-After parsing (both date and seconds formats), implement exponential backoff with jitter, demonstrate race condition when multiple clients hit limit simultaneously, include comparison table of naive retry vs proper backoff, show gotcha about clock skew on date-based Retry-After",
+      "internal_links": [
+        "/handlingHttpRequest/http-keepalive-connection-pooling.html",
+        "/category/http/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "java-nio-bytebuffer-byte-order-direct-memory",
+      "cluster": "languages",
+      "title": "Java NIO ByteBuffer Byte Order and Direct Memory: Avoiding Endian Bugs",
+      "slug": "java-nio-bytebuffer-byte-order-direct-memory",
+      "target_keyword": "java nio bytebuffer byte order direct memory alignment example",
+      "intent": "JVM developer working with binary protocols or memory-mapped files needs to understand ByteBuffer order() behavior and w",
+      "competitors": [
+        "oracle javadoc minimal examples",
+        "baeldung bytebuffer tutorial generic",
+        "sparse blog posts"
+      ],
+      "beat_strategy": "Full Java example showing ByteOrder.BIG_ENDIAN vs LITTLE_ENDIAN with actual binary dumps, demonstrate direct vs heap buffer performance on binary protocol parsing, show gotcha where order() returns new buffer without changing original, include performance benchmark table comparing buffer types",
+      "internal_links": [
+        "/category/languages/",
+        "/programmerStories/java-x509-certificate-parsing-validation.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "go-interface-type-assertion-nil-trap",
+      "cluster": "languages",
+      "title": "Go Interface Type Assertions and Runtime Type Switching: Nil Interface Traps",
+      "slug": "go-interface-type-assertion-nil-trap",
+      "target_keyword": "golang interface type assertion nil pointer receiver example",
+      "intent": "Go developer debugging nil pointer dereference in production wants to understand nil interface vs nil concrete type edge",
+      "competitors": [
+        "golang blog scattered posts",
+        "medium go tutorials",
+        "stackoverflow answers incomplete"
+      ],
+      "beat_strategy": "Runnable Go code showing exact moment nil interface differs from nil concrete type, demonstrate type assertion panics vs empty interface pitfalls, show debugger output and stack trace, include table of nil behavior across different interface patterns, explain why (error)(nil) != nil",
+      "internal_links": [
+        "/nonJava/go-lang.html",
+        "/nonJava/go-defer-order-stack-unwinding.html"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "python-generator-send-coroutine-state",
+      "cluster": "languages",
+      "title": "Python Generator send() Method and Coroutine Resumption: State Machine Pattern",
+      "slug": "python-generator-send-coroutine-state",
+      "target_keyword": "python generator send method yield coroutine resumption example",
+      "intent": "Python developer using generators for state machines or coroutines needs to understand send() semantics and common mista",
+      "competitors": [
+        "python docs generator section",
+        "real python article on generators generic",
+        "scattered medium tutorials"
+      ],
+      "beat_strategy": "Full runnable Python generator example showing send() value propagation through yield expressions, demonstrate common trap of not priming generator with next(), show state machine implementation with send(), include comparison table of yield vs yield from behavior, FAQ on when send() is preferred over manual state tracking",
+      "internal_links": [
+        "/nonJava/python-asyncio-run-in-executor-threading.html",
+        "/category/languages/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "spring-response-entity-content-negotiation-accept",
+      "cluster": "spring",
+      "title": "Spring ResponseEntity and Content Negotiation: Accept Header Matching",
+      "slug": "spring-response-entity-content-negotiation-accept",
+      "target_keyword": "spring boot responseentity content negotiation accept header example",
+      "intent": "Spring developer building REST API needs to return different response formats (JSON vs XML) based on client Accept heade",
+      "competitors": [
+        "spring.io docs reference minimal examples",
+        "baeldung spring guide generic",
+        "medium blog posts"
+      ],
+      "beat_strategy": "Full Spring Boot controller showing @PostMapping with produces, ResponseEntity builder, explicit Accept header handling, demonstrate content negotiation with both annotation and manual approaches, show gotcha where default content type overrides Accept negotiation, include test cases covering all formats",
+      "internal_links": [
+        "/handlingHttpRequest/how-to-read-dynamic-http-type.html",
+        "/category/spring-alternatives/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "linux-umask-file-permissions-security",
+      "cluster": "security",
+      "title": "Linux File Permissions and umask: Creating World-Readable Config Files by Accident",
+      "slug": "linux-umask-file-permissions-security",
+      "target_keyword": "linux umask file permissions security default example",
+      "intent": "Systems engineer or DevOps deploying applications needs to understand umask impact on sensitive file creation without ex",
+      "competitors": [
+        "man pages umask",
+        "linuxize.com tutorial basic",
+        "sparse blog coverage"
+      ],
+      "beat_strategy": "Runnable shell scripts demonstrating umask with octal breakdown, show how default umask creates overly permissive files, demonstrate umask context (global vs per-process), include real incident example where log file with secrets became world-readable, provide quick reference table for common umask values",
+      "internal_links": [
+        "/programmerStories/linux-how-to-manage-the-password-safety.html",
+        "/category/security/"
+      ],
+      "priority": 5,
+      "status": "queued",
+      "auto": true
+    },
+    {
+      "id": "lsof-socket-leak-detection-per-process",
+      "cluster": "tools",
+      "title": "Using lsof to Find Socket Leaks: Per-Process File Descriptor Inspection",
+      "slug": "lsof-socket-leak-detection-per-process",
+      "target_keyword": "lsof socket leak detection per process file descriptor example",
+      "intent": "DevOps engineer or backend developer needs production debugging tool to identify which process is leaking file descripto",
+      "competitors": [
+        "man lsof basic examples",
+        "netstat tutorials generic",
+        "sparse blog coverage on lsof"
+      ],
+      "beat_strategy": "Real runnable scenarios showing lsof -p PID output parsing, compare lsof vs netstat vs ss for socket inspection, demonstrate filtering by state (ESTABLISHED, LISTEN, TIME_WAIT), include before-after example of leak detection and fix verification, show how to script lsof output for monitoring alert threshold",
+      "internal_links": [
+        "/recommendedTools/linux-strace-debug-system-call-errors.html",
+        "/programmerStories/linux-file-descriptor-limits-socket-leaks.html"
       ],
       "priority": 5,
       "status": "queued",
