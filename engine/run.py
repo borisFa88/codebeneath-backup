@@ -16,7 +16,8 @@ workflow (GitHub Actions, autoflowr/codebeneath-lab article.yml) drives these ov
                                               the lab could not verify it: quarantine, publish nothing
 """
 import argparse, io, os, re, sys, json, shutil, datetime, pathlib
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+if __name__ == "__main__":   # as a script (cron, the lab): UTF-8 output; imported by the tests: leave pytest's stream alone
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 import engine as E
 import quality as Q
 
@@ -24,6 +25,7 @@ DRAFTS = E.AUTO / "_drafts"
 INNER_RE = re.compile(r'<div class="entry-content[^"]*"[^>]*>\n?(.*?)\n?</div>\s*<section class="cb-related"', re.S)
 
 # Autonomous queue: keep it full forever with zero human input.
+MAX_TRIES = 2         # drafts of one topic before it waits for Bar in needs_review (2026-12-29)
 MIN_QUEUED = 8        # when queued drops below this, brainstorm more
 TARGET_QUEUED = 24    # top the queue back up to this (~2 months runway at 3/week)
 MAX_TOPICS = 400      # hard safety cap on the plan size (runaway guard)
@@ -100,8 +102,15 @@ def process_one(topic, plan):
         print(f'   DRY RUN: would publish  (cost ${total:.4f})')
     else:
         E.quarantine(topic, inner, verdict)
-        topic["status"] = "needs_review"
-        print(f'   QUARANTINED -> _needs-review/{slug}.html  (cost ${total:.4f})')
+        # one more try on a later run, with a fresh draft (2026-12-29: 13 topics sat in needs_review for good while 12
+        # waited in the queue; a second draft of the same topic usually passes once the output blocks are cut above)
+        tries = int(topic.get("tries") or 0) + 1
+        topic["tries"] = tries
+        topic["status"] = "queued" if tries < MAX_TRIES else "needs_review"
+        topic["priority"] = int(topic.get("priority") or 50) + 10   # behind the topics not yet tried
+        rec["tries"] = tries
+        print(f'   QUARANTINED -> _needs-review/{slug}.html  (cost ${total:.4f}); '
+              + (f"try {tries} of {MAX_TRIES}, queued again" if tries < MAX_TRIES else "no more tries"))
     E.log(rec)
     return total, (passed and not ARGS.dry)
 

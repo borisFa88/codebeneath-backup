@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close | Code Beneath</title>
+<meta name="description" content="On Linux, a server's TCP TIME_WAIT connection made bind fail with Address already in use; setting SO_REUSEADDR let our C example rebind the same port at once." />
+<link rel="canonical" href="https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close | Code Beneath" />
+<meta property="og:description" content="On Linux, a server's TCP TIME_WAIT connection made bind fail with Address already in use; setting SO_REUSEADDR let our C example rebind the same port at once." />
+<meta property="og:url" content="https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close | Code Beneath" />
+<meta name="twitter:description" content="On Linux, a server's TCP TIME_WAIT connection made bind fail with Address already in use; setting SO_REUSEADDR let our C example rebind the same port at once." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close", "name": "TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close", "description": "On Linux, a server's TCP TIME_WAIT connection made bind fail with Address already in use; setting SO_REUSEADDR let our C example rebind the same port at once.", "url": "https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html", "inLanguage": "en-US", "dateModified": "2026-12-30", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close", "item": "https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
+<h1 class="site-block-post-title">TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2026-12-30">December 30, 2026</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> On our Linux runner, the server that closed the connection first was left with a TIME_WAIT entry on 127.0.0.1:19999 that lasted about 60 seconds. Without SO_REUSEADDR, a new bind to that address and port failed with "Address already in use", both right away and again after 5 seconds. With SO_REUSEADDR set before bind, the C server rebound immediately while the TIME_WAIT entry was still there. Go sets SO_REUSEADDR on its listeners by itself, so the Go server rebound immediately too.</p>
+
+<p class="site-block-paragraph">You restart a server, or a test reopens a port it just closed, and bind fails with "address already in use" even though nothing is listening. We ran this case in Go and in C on a GitHub Actions ubuntu-24.04 runner (kernel 7.0.0-1020-azure, INTEL(R) XEON(R) PLATINUM 8573C, Go 1.27.5, gcc 13.3.0) and captured the packets and socket states. Each demo ran once. On this Linux kernel, SO_REUSEADDR was exactly the option that let a restarted server rebind the same address over a TIME_WAIT connection.</p>
+
+<h2>The TCP TIME_WAIT State and Why It Exists</h2>
+
+<p class="site-block-paragraph">RFC 793 defines TIME-WAIT as the state that "represents waiting for enough time to pass to be sure the remote TCP received the acknowledgment of its connection termination request." The same RFC sets the maximum segment lifetime (MSL) with the sentence "the MSL is taken to be 2 minutes".</p>
+
+<p class="site-block-paragraph">What we observed on Linux is shorter than two MSLs. Right after the close, <code>netstat</code> showed the timer at <code>59.62</code> seconds and <code>ss</code> at <code>59sec</code>. We then polled <code>ss</code> every second, starting when the timer showed <code>49sec</code>, and the entry was gone after 54 s, 55 s and 54 s in the three demos. That adds up to about 60 seconds of TIME_WAIT on this kernel.</p>
+
+<p class="site-block-paragraph">TIME_WAIT belongs to a connection, not to a listening socket. In every run the TIME_WAIT entry was the accepted connection, 127.0.0.1:19999 to the client's ephemeral port, and it sat on the server, the side that sent the first FIN. No TIME_WAIT entry appeared for the client side of the connection.</p>
+
+<h2>SO_REUSEADDR: What It Actually Does</h2>
+
+<p class="site-block-paragraph">The Linux socket(7) man page describes SO_REUSEADDR for AF_INET sockets in one line: with it, "a socket may bind, except when there is an active listening socket bound to the address." That matches what we saw. A TIME_WAIT connection holding 127.0.0.1:19999 did not block a bind with SO_REUSEADDR set. Without the option, the same bind failed.</p>
+
+<p class="site-block-paragraph">The exception in that sentence is the active listener. SO_REUSEADDR does not let you bind next to a socket that is still listening on the same address. We did not run that case, which is why both programs below close their first listener before they try to rebind.</p>
+
+<h2>Runnable Go Example: Demonstrating TIME_WAIT Behavior</h2>
+
+<p class="site-block-paragraph">The server listens on 127.0.0.1:19999, accepts one connection and closes it, closes the listener, and then tries to listen again right away. If that fails, it waits 5 seconds and tries once more. The client reads until EOF before it closes, so the server is the side that closes first and ends up holding TIME_WAIT.</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"time"
+)
+
+func main() {
+	if len(os.Args) &lt; 2 {
+		fmt.Println("Usage: go run main.go [server|client]")
+		os.Exit(1)
+	}
+
+	mode := os.Args[1]
+
+	if mode == "server" {
+		runServer()
+	} else if mode == "client" {
+		runClient()
+	} else {
+		fmt.Println("Invalid mode. Use 'server' or 'client'")
+		os.Exit(1)
+	}
+}
+
+func runServer() {
+	addr := net.TCPAddr{
+		Port: 19999,
+		IP:   net.ParseIP("127.0.0.1"),
+	}
+
+	listener, err := net.ListenTCP("tcp", &amp;addr)
+	if err != nil {
+		fmt.Printf("Server: Failed to listen on %s: %v\n", addr.String(), err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Server: Listening on %s\n", addr.String())
+
+	conn, err := listener.AcceptTCP()
+	if err != nil {
+		fmt.Printf("Server: Accept failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Server: Accepted connection from %s\n", conn.RemoteAddr().String())
+	// The server closes first, so the server side of the connection ends in TIME_WAIT.
+	conn.Close()
+	fmt.Println("Server: Closed connection")
+
+	// Close the listening socket too; otherwise the rebind fails because the
+	// old listener is still bound, not because of TIME_WAIT.
+	listener.Close()
+	fmt.Println("Server: Closed listener")
+
+	fmt.Println("Server: Attempting to rebind immediately...")
+	listener2, err := net.ListenTCP("tcp", &amp;addr)
+	if err != nil {
+		fmt.Printf("Server: Rebind failed (expected due to TIME_WAIT): %v\n", err)
+		fmt.Println("Server: Waiting 5 seconds and retrying...")
+		time.Sleep(5 * time.Second)
+
+		listener2, err = net.ListenTCP("tcp", &amp;addr)
+		if err != nil {
+			fmt.Printf("Server: Rebind still failed: %v\n", err)
+			os.Exit(1)
+		}
+	}
+	defer listener2.Close()
+
+	fmt.Println("Server: Successfully rebound to port")
+	listener2.SetDeadline(time.Now().Add(2 * time.Second))
+	_, _ = listener2.AcceptTCP()
+}
+
+func runClient() {
+	time.Sleep(1 * time.Second)
+	addr := net.TCPAddr{
+		Port: 19999,
+		IP:   net.ParseIP("127.0.0.1"),
+	}
+
+	conn, err := net.DialTCP("tcp", nil, &amp;addr)
+	if err != nil {
+		fmt.Printf("Client: Failed to connect: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Client: Connected to %s\n", addr.String())
+
+	// Wait for the server's FIN so the server is the side that closes first.
+	buf := make([]byte, 64)
+	for {
+		if _, err := conn.Read(buf); err != nil {
+			fmt.Printf("Client: Read ended: %v\n", err)
+			break
+		}
+	}
+
+	conn.Close()
+	fmt.Println("Client: Closed connection")
+	time.Sleep(10 * time.Second)
+}</code></pre>
+
+<p class="site-block-paragraph">We started the server, then the client:</p>
+
+<pre><code class="language-bash">go run main.go server
+go run main.go client</code></pre>
+
+<p class="site-block-paragraph">The rebind succeeded on the first attempt, and the 5-second retry never ran:</p>
+
+<pre><code class="language-text">Server: Listening on 127.0.0.1:19999
+Server: Accepted connection from 127.0.0.1:50450
+Server: Closed connection
+Server: Closed listener
+Server: Attempting to rebind immediately...
+Server: Successfully rebound to port</code></pre>
+
+<p class="site-block-paragraph">At that moment the new listener and the old connection in TIME_WAIT were on the same local address and port:</p>
+
+<pre><code class="language-text">State     Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+LISTEN    0      4096       127.0.0.1:19999      0.0.0.0:*           
+TIME-WAIT 0      0          127.0.0.1:19999    127.0.0.1:50450 timer:(timewait,59sec,0)</code></pre>
+
+<p class="site-block-paragraph">To find out why Go did not fail, we ran the server binary under strace:</p>
+
+<pre><code class="language-bash">go build -o /tmp/warm_main main.go
+strace -f -e trace=socket,setsockopt,bind,listen -o strace_go.txt /tmp/warm_main server</code></pre>
+
+<pre><code class="language-text">...
+8036  socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_MPTCP) = 4
+8036  setsockopt(4, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
+8036  bind(4, {sa_family=AF_INET, sin_port=htons(19999), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+8036  listen(4, 4096)                   = 0
+...
+8036  socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_MPTCP) = 4
+8036  setsockopt(4, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
+8036  bind(4, {sa_family=AF_INET, sin_port=htons(19999), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+8036  listen(4, 4096)                   = 0</code></pre>
+
+<p class="site-block-paragraph">Go 1.27.5 calls <code>setsockopt(SO_REUSEADDR, 1)</code> before every <code>bind</code> of a listener, so <code>net.ListenTCP</code> never hit the TIME_WAIT conflict. The trace also shows two details: this Go version opened the listener with <code>IPPROTO_MPTCP</code>, and it passed a backlog of 4096 to <code>listen</code>.</p>
+
+<h2>The Same Example in C, With and Without SO_REUSEADDR</h2>
+
+<p class="site-block-paragraph">The C version does the same steps with raw syscalls. By default it sets SO_REUSEADDR on both the first and the second socket. With the extra argument <code>noreuse</code>, it skips the option, which gives us the comparison.</p>
+
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/types.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;arpa/inet.h&gt;
+#include &lt;errno.h&gt;
+#include &lt;time.h&gt;
+
+int main(int argc, char *argv[]) {
+	if (argc &lt; 2) {
+		fprintf(stderr, "Usage: %s [server|client] [noreuse]\n", argv[0]);
+		exit(1);
+	}
+
+	const char *mode = argv[1];
+	/* optional: "./server server noreuse" runs the same demo without SO_REUSEADDR */
+	int use_reuse = !(argc &gt;= 3 &amp;&amp; strcmp(argv[2], "noreuse") == 0);
+
+	if (strcmp(mode, "server") == 0) {
+		int sock = socket(AF_INET, SOCK_STREAM, 0);
+		if (sock &lt; 0) {
+			perror("socket");
+			exit(1);
+		}
+
+		int reuse = 1;
+		if (use_reuse &amp;&amp; setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, sizeof(reuse)) &lt; 0) {
+			perror("setsockopt SO_REUSEADDR");
+			exit(1);
+		}
+
+		struct sockaddr_in addr;
+		memset(&amp;addr, 0, sizeof(addr));
+		addr.sin_family = AF_INET;
+		addr.sin_port = htons(19999);
+		inet_pton(AF_INET, "127.0.0.1", &amp;addr.sin_addr);
+
+		if (bind(sock, (struct sockaddr *)&amp;addr, sizeof(addr)) &lt; 0) {
+			perror("bind");
+			exit(1);
+		}
+
+		if (listen(sock, 1) &lt; 0) {
+			perror("listen");
+			exit(1);
+		}
+
+		printf("Server: Listening on 127.0.0.1:19999 (SO_REUSEADDR %s)\n", use_reuse ? "set" : "NOT set");
+
+		struct sockaddr_in peer;
+		socklen_t peerlen = sizeof(peer);
+		int conn = accept(sock, (struct sockaddr *)&amp;peer, &amp;peerlen);
+		if (conn &lt; 0) {
+			perror("accept");
+			exit(1);
+		}
+
+		char peerstr[INET_ADDRSTRLEN];
+		inet_ntop(AF_INET, &amp;peer.sin_addr, peerstr, sizeof(peerstr));
+		printf("Server: Accepted connection from %s:%d\n", peerstr, ntohs(peer.sin_port));
+
+		/* server closes first, so the server side ends in TIME_WAIT */
+		close(conn);
+		close(sock);
+		printf("Server: Closed connection and socket\n");
+
+		printf("Server: Attempting to rebind immediately with SO_REUSEADDR %s...\n", use_reuse ? "set" : "NOT set");
+		int sock2 = socket(AF_INET, SOCK_STREAM, 0);
+		if (sock2 &lt; 0) {
+			perror("socket");
+			exit(1);
+		}
+
+		if (use_reuse &amp;&amp; setsockopt(sock2, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, sizeof(reuse)) &lt; 0) {
+			perror("setsockopt SO_REUSEADDR");
+			exit(1);
+		}
+
+		if (bind(sock2, (struct sockaddr *)&amp;addr, sizeof(addr)) &lt; 0) {
+			fprintf(stderr, "Server: Rebind failed (expected due to TIME_WAIT): %s\n", strerror(errno));
+			printf("Server: Waiting 5 seconds and retrying...\n");
+			sleep(5);
+
+			if (bind(sock2, (struct sockaddr *)&amp;addr, sizeof(addr)) &lt; 0) {
+				perror("bind after delay");
+				exit(1);
+			}
+		}
+
+		printf("Server: Successfully rebound to 127.0.0.1:19999\n");
+		close(sock2);
+
+	} else if (strcmp(mode, "client") == 0) {
+		sleep(1);
+
+		int sock = socket(AF_INET, SOCK_STREAM, 0);
+		if (sock &lt; 0) {
+			perror("socket");
+			exit(1);
+		}
+
+		struct sockaddr_in addr;
+		memset(&amp;addr, 0, sizeof(addr));
+		addr.sin_family = AF_INET;
+		addr.sin_port = htons(19999);
+		inet_pton(AF_INET, "127.0.0.1", &amp;addr.sin_addr);
+
+		if (connect(sock, (struct sockaddr *)&amp;addr, sizeof(addr)) &lt; 0) {
+			perror("connect");
+			exit(1);
+		}
+
+		printf("Client: Connected to 127.0.0.1:19999\n");
+
+		/* wait for the server's FIN so the server is the side that closes first */
+		char buf[64];
+		ssize_t n;
+		while ((n = read(sock, buf, sizeof(buf))) &gt; 0) {
+		}
+		printf("Client: read returned %zd (server closed)\n", n);
+
+		close(sock);
+		printf("Client: Closed connection\n");
+		sleep(10);
+
+	} else {
+		fprintf(stderr, "Invalid mode. Use 'server' or 'client'\n");
+		exit(1);
+	}
+
+	return 0;
+}</code></pre>
+
+<pre><code class="language-bash">gcc -o server server.c
+./server server noreuse
+./server client</code></pre>
+
+<p class="site-block-paragraph">Without SO_REUSEADDR, both binds failed, the second one 5 seconds after the first:</p>
+
+<pre><code class="language-text">Server: Listening on 127.0.0.1:19999 (SO_REUSEADDR NOT set)
+Server: Accepted connection from 127.0.0.1:44726
+Server: Closed connection and socket
+Server: Attempting to rebind immediately with SO_REUSEADDR NOT set...
+Server: Rebind failed (expected due to TIME_WAIT): Address already in use
+Server: Waiting 5 seconds and retrying...
+bind after delay: Address already in use</code></pre>
+
+<p class="site-block-paragraph">While the server was waiting, the only socket on port 19999 was the TIME_WAIT connection, with no listener, so TIME_WAIT is what refused the bind:</p>
+
+<pre><code class="language-text">State     Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+TIME-WAIT 0      0          127.0.0.1:19999    127.0.0.1:44726 timer:(timewait,59sec,0)</code></pre>
+
+<p class="site-block-paragraph">Then the same program with SO_REUSEADDR set (<code>./server server</code>):</p>
+
+<pre><code class="language-text">Server: Listening on 127.0.0.1:19999 (SO_REUSEADDR set)
+Server: Accepted connection from 127.0.0.1:34978
+Server: Closed connection and socket
+Server: Attempting to rebind immediately with SO_REUSEADDR set...
+Server: Successfully rebound to 127.0.0.1:19999</code></pre>
+
+<pre><code class="language-text">State     Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+TIME-WAIT 0      0          127.0.0.1:19999    127.0.0.1:34978 timer:(timewait,59sec,0)</code></pre>
+
+<p class="site-block-paragraph">The rebind to the same address and port succeeded on the first try, with a 59-second TIME_WAIT entry on that exact address and port. Waiting 5 seconds did not help in the run without the option. On this machine only the end of TIME_WAIT, about 60 seconds later, would have freed the port.</p>
+
+<h2>Observing TIME_WAIT with tcpdump</h2>
+
+<p class="site-block-paragraph">We captured each demo with <a href="/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html">tcpdump on the loopback interface</a>:</p>
+
+<pre><code class="language-bash">sudo tcpdump -i lo 'port 19999' -v</code></pre>
+
+<p class="site-block-paragraph">The Go demo produced six packets:</p>
+
+<pre><code class="language-text">15:54:47.970528 IP (tos 0x0, ttl 64, id 31241, offset 0, flags [DF], proto TCP (6), length 60)
+    localhost.50450 &gt; localhost.19999: Flags [S], cksum 0xfe30 (incorrect -&gt; 0x33e8), seq 2644144104, win 65495, options [mss 65495,sackOK,TS val 2183625018 ecr 0,nop,wscale 10], length 0
+15:54:47.970548 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 60)
+    localhost.19999 &gt; localhost.50450: Flags [S.], cksum 0xfe30 (incorrect -&gt; 0x452a), seq 3346613445, ack 2644144105, win 65483, options [mss 65495,sackOK,TS val 4273464257 ecr 2183625018,nop,wscale 10], length 0
+15:54:47.970562 IP (tos 0x0, ttl 64, id 31242, offset 0, flags [DF], proto TCP (6), length 52)
+    localhost.50450 &gt; localhost.19999: Flags [.], cksum 0xfe28 (incorrect -&gt; 0x6da9), ack 1, win 64, options [nop,nop,TS val 2183625018 ecr 4273464257], length 0
+15:54:47.970664 IP (tos 0x0, ttl 64, id 31026, offset 0, flags [DF], proto TCP (6), length 52)
+    localhost.19999 &gt; localhost.50450: Flags [F.], cksum 0xfe28 (incorrect -&gt; 0x6da8), seq 1, ack 1, win 64, options [nop,nop,TS val 4273464257 ecr 2183625018], length 0
+15:54:47.970703 IP (tos 0x0, ttl 64, id 31243, offset 0, flags [DF], proto TCP (6), length 52)
+    localhost.50450 &gt; localhost.19999: Flags [F.], cksum 0xfe28 (incorrect -&gt; 0x6da7), seq 1, ack 2, win 64, options [nop,nop,TS val 2183625018 ecr 4273464257], length 0
+15:54:47.970714 IP (tos 0x0, ttl 64, id 31027, offset 0, flags [DF], proto TCP (6), length 52)
+    localhost.19999 &gt; localhost.50450: Flags [.], cksum 0xfe28 (incorrect -&gt; 0x6da7), ack 2, win 64, options [nop,nop,TS val 4273464257 ecr 2183625018], length 0
+
+6 packets captured</code></pre>
+
+<p class="site-block-paragraph">The first three packets are the handshake (SYN, SYN-ACK, ACK). No data is exchanged. The close takes three packets, not four: the server's FIN (<code>[F.]</code> from port 19999), the client's FIN, which also acknowledges the server's FIN (<code>ack 2</code>), and the server's final ACK. The server sent the first FIN, and the server's side of the connection is the one that showed up in TIME_WAIT. Both C captures have the same six-packet shape. tcpdump marks the checksums as "incorrect", and the connection completed normally anyway.</p>
+
+<p class="site-block-paragraph">To see the state itself, run netstat or ss while the server is waiting:</p>
+
+<pre><code class="language-bash">netstat -ano | grep 19999
+PORT=19999
+ss -tano "( sport = :$PORT or dport = :$PORT )"</code></pre>
+
+<pre><code class="language-text">tcp        0      0 127.0.0.1:19999         0.0.0.0:*               LISTEN      off (0.00/0/0)
+tcp        0      0 127.0.0.1:19999         127.0.0.1:50450         TIME_WAIT   timewait (59.62/0/0)</code></pre>
+
+<p class="site-block-paragraph">On Linux, the last column of <code>netstat -ano</code> is a timer, not a process ID: <code>timewait (59.62/0/0)</code> is the seconds left in TIME_WAIT.</p>
+
+<h2>When SO_REUSEADDR Actually Works</h2>
+
+<p class="site-block-paragraph">In our run it worked for exactly the case people hit in practice. A server closed its connection and its listening socket, and a new socket bound the same 127.0.0.1:19999 while that connection was in TIME_WAIT. That is the situation after a server restart, where the old process's connections can still hold the port. Without the option, the restart fails until TIME_WAIT ends.</p>
+
+<p class="site-block-paragraph">Per socket(7), the option does not cover an address with an active listening socket on it. We did not test binding a different local IP on the same port, a client-initiated close, or a killed process, so we make no claim about those here.</p>
+
+<h2>What we did not test on other platforms</h2>
+
+<p class="site-block-paragraph">We tested Linux only, on kernel 7.0.0-1020-azure, and the man page quoted above is the Linux one. On this kernel the result did not depend on timing: without SO_REUSEADDR the bind failed twice, and with it the bind succeeded on the first attempt. We have not run the programs on macOS or Windows. If your code runs there, run the C demo with and without <code>noreuse</code> on each target before you rely on the behaviour.</p>
+
+<p class="site-block-paragraph">SO_REUSEPORT is a separate option. socket(7) says it "Permits multiple AF_INET or AF_INET6 sockets to be bound to an identical socket address." We did not use it in this run.</p>
+
+<h2>Restarting servers and test suites on a fixed port</h2>
+
+<p class="site-block-paragraph">For servers that restart on a fixed port, the run points to one change: set SO_REUSEADDR on the listening socket before <code>bind</code>. Go's <code>net</code> package already did that in our trace. How a server closes its connections is a separate topic, covered in our article on <a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">graceful shutdown of TCP sockets in Go</a>. Opening fewer connections is another, covered in <a href="/handlingHttpRequest/http-keepalive-connection-pooling.html">HTTP keep-alive and connection pooling</a>.</p>
+
+<p class="site-block-paragraph">For test suites that open and close a raw socket without the option, the run shows that a short sleep is not enough: TIME_WAIT lasted about 60 seconds here. Setting SO_REUSEADDR or using a different port per test avoids the wait. If the test only needs communication on one machine, our comparison of <a href="/notOnlyHttp/unix-domain-sockets-vs-tcp.html">Unix domain sockets vs TCP</a> covers that alternative.</p>
+
+<h2>Common Mistakes</h2>
+
+<p class="site-block-paragraph"><strong>Believing SO_REUSEADDR cannot help with TIME_WAIT.</strong> On our Linux runner it was exactly what allowed the rebind of 127.0.0.1:19999 next to a TIME_WAIT connection on that address and port.</p>
+
+<p class="site-block-paragraph"><strong>Rebinding while the old listener is still open.</strong> socket(7) excludes the case of an active listening socket on the address, so a rebind can fail for a reason that has nothing to do with TIME_WAIT. Both programs close the first listener explicitly before they rebind.</p>
+
+<p class="site-block-paragraph"><strong>Setting the option at the wrong time.</strong> socket(7) describes SO_REUSEADDR as changing "the rules used in validating addresses supplied in a bind(2) call", so set it before <code>bind</code>, as both programs do. We did not test setting it later.</p>
+
+<p class="site-block-paragraph"><strong>Waiting a few seconds and expecting the port to free.</strong> The 5-second retry failed. TIME_WAIT lasted about 60 seconds.</p>
+
+<p class="site-block-paragraph"><strong>Tuning tcp_fin_timeout to shorten TIME_WAIT.</strong> The Linux kernel documentation describes <code>tcp_fin_timeout</code> as the time an orphaned connection will "remain in the FIN_WAIT_2 state" before it is aborted. That is a different state. It read <code>60</code> on our runner, which happens to match the TIME_WAIT length we measured.</p>
+
+<p class="site-block-paragraph"><strong>Letting both sides close at once in a demo.</strong> If the client closes without waiting, which side ends in TIME_WAIT depends on timing. Our clients read until EOF (<code>Client: Read ended: EOF</code>, <code>Client: read returned 0 (server closed)</code>), so the server always closed first.</p>
+
+<h2>Testing Socket Options Programmatically</h2>
+
+<p class="site-block-paragraph">You can read the option back with <code>getsockopt</code>. This program prints it on a fresh socket and again after setting it:</p>
+
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+
+static void show(int sock) {
+	int reuse = 0;
+	socklen_t len = sizeof(reuse);
+	getsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, &amp;len);
+	printf("SO_REUSEADDR is %s\n", reuse ? "enabled" : "disabled");
+}
+
+int main(void) {
+	int sock = socket(AF_INET, SOCK_STREAM, 0);
+	if (sock &lt; 0) {
+		perror("socket");
+		return 1;
+	}
+
+	printf("fresh socket: ");
+	show(sock);
+
+	int one = 1;
+	if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;one, sizeof(one)) &lt; 0) {
+		perror("setsockopt");
+		return 1;
+	}
+
+	printf("after setsockopt(SO_REUSEADDR, 1): ");
+	show(sock);
+
+	close(sock);
+	return 0;
+}</code></pre>
+
+<pre><code class="language-bash">gcc -o reuse_check reuse_check.c
+./reuse_check</code></pre>
+
+<pre><code class="language-text">fresh socket: SO_REUSEADDR is disabled
+after setsockopt(SO_REUSEADDR, 1): SO_REUSEADDR is enabled</code></pre>
+
+<p class="site-block-paragraph">A new TCP socket in C starts with the option off, which is why the C server without it failed. In Go, the strace above shows the runtime turning it on for listeners, so <code>net.Listen</code> code does not need to set it.</p>
+
+<h2>Related TCP Fundamentals</h2>
+
+<p class="site-block-paragraph">The strace showed Go passing a backlog of 4096 to <code>listen</code>, and ss reported the same 4096 in the Send-Q column of the LISTEN socket. What that queue does is covered in <a href="/notOnlyHttp/tcp-listen-backlog-syn-queue-overflow.html">TCP listen backlog and SYN queue overflow</a>. More articles on TCP and sockets are in the <a href="/category/not-only-http/">Not only HTTP</a> category.</p>
+
+<h2>FAQ</h2>
+
+<h3>Why does bind say "address already in use" when nothing is listening?</h3>
+
+<p class="site-block-paragraph">In our run, the port was held by a connection in TIME_WAIT on the server side. With no listener on the port, a bind without SO_REUSEADDR failed with "Address already in use". With SO_REUSEADDR set before bind, the same bind succeeded.</p>
+
+<h3>How long is TIME_WAIT on my system, and can I change it?</h3>
+
+<p class="site-block-paragraph">On our runner it lasted about 60 seconds. Right after the close, netstat showed the timer at 59.62 and 59.66 seconds, and the entry was gone 54 to 55 seconds after a poll that began when ss showed 49sec remaining. You can watch the countdown with <code>ss -tano</code> or <code>netstat -ano</code>. The often-quoted <code>/proc/sys/net/ipv4/tcp_fin_timeout</code> controls FIN_WAIT_2 according to the kernel documentation, not TIME_WAIT. We did not change any kernel setting in this run.</p>
+
+<h3>Does SO_REUSEADDR work the same on Windows?</h3>
+
+<p class="site-block-paragraph">We did not test Windows, and the man page we cite describes Linux. Run the C demo with and without <code>noreuse</code> on each platform you ship to instead of assuming the Linux result carries over.</p>
+
+<h3>Should I ever leave SO_REUSEADDR off on a listener?</h3>
+
+<p class="site-block-paragraph">On our runner, leaving it off meant a restarted server could not bind its address for about 60 seconds. socket(7) says it does not let a socket bind an address with an active listening socket on it. Go turns it on for you, as the strace shows.</p>
+
+<h3>Can I see which sockets are in TIME_WAIT?</h3>
+
+<p class="site-block-paragraph">Yes, ss can filter by state. This is the command run.sh used to poll until the entry disappeared:</p>
+
+<pre><code class="language-bash">PORT=19999
+ss -tano state time-wait "( sport = :$PORT or dport = :$PORT )"</code></pre>
+
+<pre><code class="language-text">Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+0      0          127.0.0.1:19999    127.0.0.1:50450 timer:(timewait,49sec,0)</code></pre>
+
+<h3>What is the difference between SO_REUSEADDR and SO_REUSEPORT?</h3>
+
+<p class="site-block-paragraph">SO_REUSEADDR is the option that let our server rebind over a TIME_WAIT connection. SO_REUSEPORT, per socket(7), permits several sockets to be bound to an identical socket address. Our run only used SO_REUSEADDR.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://man7.org/linux/man-pages/man7/socket.7.html">socket(7) - Linux manual page</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc793">RFC 793: Transmission Control Protocol</a></li><li><a href="https://docs.kernel.org/networking/ip-sysctl.html">IP Sysctl, The Linux Kernel documentation</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/tcp-socket-graceful-shutdown-go.html">TCP Socket Graceful Shutdown in Go: Closing Connections Without Data Loss</a></li><li><a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>

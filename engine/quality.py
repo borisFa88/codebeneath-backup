@@ -180,11 +180,10 @@ def prose_claims(text):
     return hits
 
 
-def invented_output_issues(inner):
-    """Program output, traces or measurements that the writer could not have produced, since it never runs code."""
-    issues = []
-    blocks = list(re.finditer(r"<pre\b.*?</pre>", inner, re.S))
-    for m in blocks:
+def output_blocks(inner):
+    """The <pre> blocks that show results nobody ran: [(match, why)]."""
+    found = []
+    for m in re.finditer(r"<pre\b.*?</pre>", inner, re.S):
         lead = re.sub(r"\s+", " ", _text(inner[max(0, m.start() - 300):m.start()])).strip()[-160:]
         body = _html.unescape(re.sub(r"<[^>]+>", "", m.group(0)))
         why = []
@@ -194,9 +193,46 @@ def invented_output_issues(inner):
             why.append("introduced as output")
         why += [name for name, rx in OUTPUT_LINES if rx.search(body)]
         if why:
-            first = body.strip().splitlines()[0][:70] if body.strip() else ""
-            issues.append(f"code block that shows results nobody ran ({', '.join(why)}), starting \"{first}\": remove it, "
-                          f"or replace it with the command to run and, in words, what to look for")
+            found.append((m, why))
+    return found
+
+
+# The paragraph right before a removed block, when all it does is announce the output ("Run it and you should see:"),
+# goes with it: it would otherwise hang in the air. A paragraph that says more stays.
+_LAST_P = re.compile(r"<p\b[^>]*>(?P<text>(?:(?!</p>).)*)</p>\s*$", re.I | re.S)
+
+
+def _intro_of(before):
+    m = _LAST_P.search(before)
+    if not m:
+        return None
+    text = re.sub(r"\s+", " ", _text(m.group("text"))).strip()
+    return m if OUTPUT_LEAD.search(text) and len(text) <= 160 else None
+
+
+def strip_output_blocks(inner):
+    """Remove every block that shows results nobody ran (2026-12-29: 12 of 18 engine drafts this month carried one, and
+    the QA then quarantined 7 of them; the writer was asked to fix what a regex can cut). Returns (html, [what was cut])."""
+    cut = []
+    for m, why in reversed(output_blocks(inner)):
+        before = inner[:m.start()]
+        intro = _intro_of(before)
+        start = intro.start() if intro else m.start()
+        first = _html.unescape(re.sub(r"<[^>]+>", "", m.group(0))).strip().splitlines()[0][:70]
+        cut.append(f"removed a block that showed results nobody ran ({', '.join(why)}), starting \"{first}\""
+                   + (" and the sentence introducing it" if intro else ""))
+        inner = inner[:start].rstrip() + "\n" + inner[m.end():].lstrip()
+    return inner, list(reversed(cut))
+
+
+def invented_output_issues(inner):
+    """Program output, traces or measurements that the writer could not have produced, since it never runs code."""
+    issues = []
+    for m, why in output_blocks(inner):
+        body = _html.unescape(re.sub(r"<[^>]+>", "", m.group(0)))
+        first = body.strip().splitlines()[0][:70] if body.strip() else ""
+        issues.append(f"code block that shows results nobody ran ({', '.join(why)}), starting \"{first}\": remove it, "
+                      f"or replace it with the command to run and, in words, what to look for")
     prose = _text(re.sub(r"<pre\b.*?</pre>|<code\b.*?</code>", " ", inner, flags=re.S))
     for hit in prose_claims(prose):
         issues.append(f"states {hit}: the writer cannot measure, so remove the number or tell the reader how to measure it")

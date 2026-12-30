@@ -254,4 +254,8 @@
     <loc>https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html</loc>
     <lastmod>2026-12-28</lastmod>
   </url>
+  <url>
+    <loc>https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html</loc>
+    <lastmod>2026-12-30</lastmod>
+  </url>
 </urlset>

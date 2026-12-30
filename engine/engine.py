@@ -236,14 +236,16 @@ QA_SYSTEM = """You are a strict SEO and technical editor for Code Beneath. You r
 - originality and depth: 1200+ words of substance, covers more than a shallow post
 - SEO: target keyword present in the first paragraph and at least one H2, clear H2 structure, at least one runnable code block, a table or FAQ present
 - style: matches an opinionated working-engineer voice, no filler
-- ABSOLUTE: no em dash and no en dash anywhere
-- ABSOLUTE: the writer never runs code. FAIL the article if it shows program output, logs, traces or benchmark results as if they came from a run, or states measured timings, speedup ratios, percentage gains or throughput figures. Commands to run and a description in words of what to look for are fine.
-Return ONLY compact JSON between the markers:
+- ABSOLUTE: the writer never runs code. FAIL the article ONLY for these: (a) a block that shows what a run printed (program output, a log, an strace or tcpdump trace, benchmark rows, a query result) presented as what happened; (b) a measured number stated as a result (a timing, "N times faster", a percentage gain, requests per second, "on my machine", "in our tests").
+  NOT a reason to fail, never list these as issues: print or log statements inside source code (System.out.println, fmt.Println, log.info are code, not output); "compile and run this", "run it and look for X", "the output demonstrates that" when no output block follows; commands to run; a description in words of what the reader will see; a default value, a limit or a constant stated as a documented fact.
+- dashes are checked by a program before you see the article: never mention em dashes or en dashes, and never fail for one.
+Judge the article as a whole; a single doubtful sentence is an issue to list, not a FAIL, unless it is (a) or (b) above.
+Return ONLY compact JSON between the markers, nothing before or after them:
 <<<QA>>>
 {"verdict":"PASS"|"FAIL","issues":["..."],"has_dash":true|false,"word_estimate":N}
 <<<END>>>"""
 
-def qa(topic, inner_html):
+def qa(topic, inner_html, _retry=True):
     user = f"Target keyword: {topic['target_keyword']}\n\nArticle body:\n{inner_html}"
     resp = client.messages.create(
         model=MODEL, max_tokens=1200,
@@ -255,6 +257,9 @@ def qa(topic, inner_html):
     try:
         return json.loads(raw), resp.usage
     except Exception:
+        if _retry:   # the judge wrote prose instead of JSON (linux-inode, 27.12): ask once more, don't quarantine for it
+            v, u2 = qa(topic, inner_html, _retry=False)
+            return v, u2
         return {"verdict": "FAIL", "issues": ["QA output unparseable"], "has_dash": has_dash(inner_html)}, resp.usage
 
 def regen_meta(topic, inner_html):
@@ -437,8 +442,11 @@ def link_targets(topic, plan):
     return links, related
 
 def gate(topic, inner_html, links):
-    """Deterministic checks on every draft: fix the links, then list what must still change (empty = pass)."""
+    """Deterministic checks on every draft: fix the links, cut the output blocks the writer invented (a FIX, noted), then
+    list what must still change (empty = pass): links, and measured claims left in the prose."""
     inner_html, notes = Q.fix_links(inner_html, {u for u, _ in links}, _rel_url(topic), keep_first=links[0][0])
+    inner_html, cut = Q.strip_output_blocks(inner_html)
+    notes = notes + cut
     issues = Q.link_issues(inner_html, links[0][0]) + Q.invented_output_issues(inner_html)
     return inner_html, issues, notes
 
