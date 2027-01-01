@@ -1122,8 +1122,9 @@
         "/notOnlyHttp/tcp-udp-socket.html"
       ],
       "priority": 5,
-      "status": "queued",
-      "auto": true
+      "status": "published",
+      "auto": true,
+      "meta_description": "We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets."
     },
     {
       "id": "tcp-cork-push-packet-boundaries-example",

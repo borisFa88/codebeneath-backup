@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="max-image-preview:large" />
+<title>UDP Multicast Groups and Membership Joins: Filtering Packets by Group | Code Beneath</title>
+<meta name="description" content="We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets." />
+<link rel="canonical" href="https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="Code Beneath" />
+<meta property="og:title" content="UDP Multicast Groups and Membership Joins: Filtering Packets by Group | Code Beneath" />
+<meta property="og:description" content="We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets." />
+<meta property="og:url" content="https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="UDP Multicast Groups and Membership Joins: Filtering Packets by Group | Code Beneath" />
+<meta name="twitter:description" content="We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets." />
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "UDP Multicast Groups and Membership Joins: Filtering Packets by Group", "name": "UDP Multicast Groups and Membership Joins: Filtering Packets by Group", "description": "We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets.", "url": "https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html", "inLanguage": "en-US", "dateModified": "2027-01-01", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html"}, "author": {"@type": "Person", "name": "Boris Fain", "url": "https://codebeneath.com/about.html"}, "publisher": {"@type": "Organization", "name": "Code Beneath", "url": "https://codebeneath.com/"}, "isPartOf": {"@type": "WebSite", "name": "Code Beneath", "url": "https://codebeneath.com/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://codebeneath.com/"}, {"@type": "ListItem", "position": 2, "name": "Articles", "item": "https://codebeneath.com/articles.html"}, {"@type": "ListItem", "position": 3, "name": "UDP Multicast Groups and Membership Joins: Filtering Packets by Group", "item": "https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html"}]}</script>
+<link rel="stylesheet" href="/assets/css/navigation.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" media="all" />
+<link rel="stylesheet" href="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" media="all" />
+<link rel="stylesheet" href="/assets/css/site.css" />
+<link rel="stylesheet" href="/assets/css/article-discovery.css" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCNSJWPRF1"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCNSJWPRF1');</script>
+</head>
+<body class="site-singular single single-post site-theme-twentytwentyfive">
+<div class="site-site-blocks">
+<header class="site-block-template-part">
+<div class="site-block-group alignfull is-layout-flow site-block-group-is-layout-flow">
+<div class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained">
+<div class="site-block-group alignwide is-content-justification-left is-layout-flex site-block-group-is-layout-flex" style="padding-top:var(--site--preset--spacing--30);padding-bottom:var(--site--preset--spacing--30)"><p class="site-block-site-title"><a href="/" rel="home">codebeneath.com</a></p></div>
+<nav class="has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation is-layout-flex site-block-navigation-is-layout-flex" aria-label="Navigation"><button aria-haspopup="dialog" aria-label="Open menu" class="site-block-navigation__responsive-container-open"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+<div class="site-block-navigation__responsive-container" id="modal-1" tabindex="-1"><div class="site-block-navigation__responsive-close" tabindex="-1"><div class="site-block-navigation__responsive-dialog"><button aria-label="Close menu" class="site-block-navigation__responsive-container-close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+<div class="site-block-navigation__responsive-container-content" id="modal-1-content">
+<ul class="site-block-navigation__container has-text-color has-contrast-color has-medium-font-size is-responsive alignwide site-block-navigation">
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/http/"><span class="site-block-navigation-item__label">HTTP Requests</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/how-to-read-dynamic-http-type.html">How to Read an Unknown HTTP Request Body Type</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/handlingHttpRequest/token-based-security-in-web-applications.html">Token-Based Security in Web Applications</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/languages/"><span class="site-block-navigation-item__label">Programming Languages</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/python-is-not-real-programming-language.html">Python vs Java and C++: A Developer Opinion</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/go-lang.html">RAII in Go: Resource Cleanup With defer</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/nonJava/native-language.html">Native C and C++ for Modern Developers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/not-only-http/"><span class="site-block-navigation-item__label">Sockets and File Transfer</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/web-socket.html">WebSocket vs HTTP: browser messages and persistent connections</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/notOnlyHttp/ftp-file-transfer-protocol.html">FTP File Transfers With Kotlin and Python</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#stories"><span class="site-block-navigation-item__label">Programming Stories</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/linux-how-to-manage-the-password-safety.html">Linux Password Security and Account Protection</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/go-land-never-replace-java.html">Go vs Java: Where Each Language Fits</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/funny-stories-in-my-programming-carrier.html">Funny Stories From a Programming Career</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/programmerStories/dont-speak-british-in-la.html">Consistent Coding Style: The No Mixed Principle</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/tools/"><span class="site-block-navigation-item__label">Development Tools</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/recommendedTools/1-tools-which-i-like-and-recommend-to-use.html">Recommended Development and Server Tools</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/category/spring-alternatives/"><span class="site-block-navigation-item__label">Spring Framework</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-cant-work-with-another-clients.html">How to Handle Multiple Content Types in Spring Boot</a></li><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/springAlternatives/spring-is-not-the-holly-framework.html">Spring Framework vs Spring Boot: understand the layers</a></li></ul></li>
+<li class="site-block-navigation-item has-child site-block-navigation-submenu"><a class="site-block-navigation-item__content" href="/articles.html#ai"><span class="site-block-navigation-item__label">AI and Programming</span></a><ul class="site-block-navigation__submenu-container site-block-navigation-submenu"><li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/newEra/lifewithAI.html">Life With AI: A Short Programming Note</a></li></ul></li>
+<li class="site-block-navigation-item"><a class="site-block-navigation-item__content" href="/articles.html"><span class="site-block-navigation-item__label">All Articles</span></a></li>
+</ul></div></div></div></nav></div></div></header>
+<main id="content" class="site-block-group has-global-padding is-layout-constrained site-block-group-is-layout-constrained" style="margin-top:var(--site--preset--spacing--60)">
+<nav class="cb-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/articles.html">Articles</a> / <a href="/category/not-only-http/">Sockets and File Transfer</a></nav>
+<h1 class="site-block-post-title">UDP Multicast Groups and Membership Joins: Filtering Packets by Group</h1>
+<div class="site-block-group has-small-font-size" style="margin-bottom:var(--site--preset--spacing--60)"><p class="site-block-paragraph">By <a href="/about.html" rel="author">Boris Fain</a> · Updated <time datetime="2027-01-01">January 1, 2027</time></p></div>
+<div class="entry-content site-block-post-content is-layout-constrained">
+<p class="site-block-paragraph"><strong>Short answer:</strong> On Linux a receiver joins a multicast group with <code>setsockopt(IP_ADD_MEMBERSHIP)</code> and a <code>struct ip_mreq</code> in C, or with <code>net.ListenMulticastUDP</code> in Go. On our runner the C receiver and the Go receiver each got 5 of 5 packets, and the join appeared in <code>/proc/net/igmp</code>. The kernel's filter is not strictly per socket by default: a socket bound to <code>0.0.0.0:5353</code> that never joined got 0 packets on its own, 5 packets while another socket on the host had joined, and 0 again after we set <code>IP_MULTICAST_ALL</code> to 0 on it.</p>
+
+<h2>What we ran</h2>
+
+<p class="site-block-paragraph">Everything below comes from one run of <code>run.sh</code> on a GitHub Actions ubuntu-24.04 runner with an Intel(R) Xeon(R) 6975P-C CPU and kernel 7.0.0-1018-aws, Go 1.27.5 and gcc 13.3.0. Each test ran once, and in each test the Go sender sent 5 datagrams to <code>239.1.1.1:5353</code>, 500 ms apart. Sender and receivers were on the same machine; the runner's network card is <code>enp39s0</code> with address 10.0.142.179, and it carries the default route. We did not test a second host or a router.</p>
+
+<p class="site-block-paragraph">Before any test, a Python one-liner read the multicast options of a fresh UDP socket:</p>
+
+<pre><code class="language-text">IP_MULTICAST_LOOP = 1
+IP_MULTICAST_TTL = 1
+IP_MULTICAST_ALL = 1</code></pre>
+
+<p class="site-block-paragraph">These three defaults explain most of what follows.</p>
+
+<h2>What group membership filters on Linux</h2>
+
+<p class="site-block-paragraph">A multicast receiver tells the kernel which groups it wants, and the kernel records the membership per interface. To see how much that filters, test 7 used a small Python script that binds a UDP socket to <code>0.0.0.0:5353</code> with <code>SO_REUSEADDR</code>, never joins any group, and counts what arrives in a 6-second window. We ran it three ways: alone, next to the joined C receiver (block 0), and next to the joined C receiver with <code>IP_MULTICAST_ALL</code> set to 0 on the script's socket.</p>
+
+<pre><code class="language-text">##### test 7a: no-join socket alone + sender
+nojoin ready, IP_MULTICAST_ALL = 1
+nojoin received 0
+##### test 7b: no-join socket while block 0 is joined on same port
+nojoin ready, IP_MULTICAST_ALL = 1
+nojoin received 5
+recv_any=5
+##### test 7c: same as 7b but no-join socket sets IP_MULTICAST_ALL=0
+nojoin ready, IP_MULTICAST_ALL = 0
+nojoin received 0
+recv_any=5</code></pre>
+
+<p class="site-block-paragraph">Alone, the socket that never joined got nothing. With a joined socket on the same port, it got every packet. Test 7c shows what <code>IP_MULTICAST_ALL</code> changes: with the option at 0 on the socket that never joined, it got 0 packets, while the joined receiver still got 5. So with the default <code>IP_MULTICAST_ALL = 1</code>, "I forgot to join, and my socket receives nothing" holds only while no other socket on the host is a member of that group on that interface.</p>
+
+<h2>The IP_ADD_MEMBERSHIP socket option in C</h2>
+
+<p class="site-block-paragraph"><code>struct ip_mreq</code> has two fields: <code>imr_multiaddr</code>, the group, and <code>imr_interface</code>, the local interface address. This receiver binds to port 5353 on all addresses and joins 239.1.1.1 with <code>INADDR_ANY</code> as the interface:</p>
+
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/types.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;arpa/inet.h&gt;
+
+int main() {
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock &lt; 0) {
+        perror("socket");
+        return 1;
+    }
+
+    int reuse = 1;
+    if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, sizeof(reuse)) &lt; 0) {
+        perror("setsockopt SO_REUSEADDR");
+        close(sock);
+        return 1;
+    }
+
+    struct sockaddr_in addr;
+    memset(&amp;addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons(5353);
+
+    if (bind(sock, (struct sockaddr*)&amp;addr, sizeof(addr)) &lt; 0) {
+        perror("bind");
+        close(sock);
+        return 1;
+    }
+
+    struct ip_mreq mreq;
+    mreq.imr_multiaddr.s_addr = inet_addr("239.1.1.1");
+    mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+
+    if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, &amp;mreq, sizeof(mreq)) &lt; 0) {
+        perror("setsockopt IP_ADD_MEMBERSHIP");
+        close(sock);
+        return 1;
+    }
+
+    char buffer[256];
+    struct sockaddr_in src;
+    socklen_t src_len = sizeof(src);
+
+    printf("Listening on 239.1.1.1:5353...\n");
+    for (int i = 0; i &lt; 10; i++) {
+        int n = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*)&amp;src, &amp;src_len);
+        if (n &lt; 0) {
+            perror("recvfrom");
+            break;
+        }
+        buffer[n] = '\0';
+        printf("Received from %s: %s\n", inet_ntoa(src.sin_addr), buffer);
+    }
+
+    close(sock);
+    return 0;
+}</code></pre>
+
+<p class="site-block-paragraph">strace on the receiver shows the calls and their results:</p>
+
+<pre><code class="language-text">4681  socket(AF_INET, SOCK_DGRAM, IPPROTO_IP) = 3
+4681  setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
+4681  bind(3, {sa_family=AF_INET, sin_port=htons(5353), sin_addr=inet_addr("0.0.0.0")}, 16) = 0
+4681  setsockopt(3, SOL_IP, IP_ADD_MEMBERSHIP, {imr_multiaddr=inet_addr("239.1.1.1"), imr_interface=inet_addr("0.0.0.0")}, 8) = 0</code></pre>
+
+<p class="site-block-paragraph">With <code>INADDR_ANY</code> as the interface, the join on our runner landed on <code>enp39s0</code>, the default-route interface. <code>/proc/net/igmp</code> shows the group in little-endian hex, so 239.1.1.1 is <code>010101EF</code>. Before the receiver started, <code>enp39s0</code> had only <code>010000E0</code> (224.0.0.1). With the receiver running:</p>
+
+<pre><code class="language-text">Idx	Device    : Count Querier	Group    Users Timer	Reporter
+1	lo        :     1      V3
+				010000E0     1 0:00000000		0
+2	enp39s0   :     2      V3
+				010101EF     1 0:00000000		0
+				010000E0     1 0:00000000		0
+...</code></pre>
+
+<p class="site-block-paragraph">The receiver then printed all 5 messages:</p>
+
+<pre><code class="language-text">Listening on 239.1.1.1:5353...
+Received from 10.0.142.179: Hello, multicast world!
+Received from 10.0.142.179: Hello, multicast world!
+Received from 10.0.142.179: Hello, multicast world!
+Received from 10.0.142.179: Hello, multicast world!
+Received from 10.0.142.179: Hello, multicast world!</code></pre>
+
+<p class="site-block-paragraph">After every receiver had exited, <code>010101EF</code> was gone from <code>/proc/net/igmp</code>, so closing the socket removed the membership without an explicit leave call.</p>
+
+<h2>Multicast in Go with net.ListenMulticastUDP</h2>
+
+<p class="site-block-paragraph">Go's standard library does the socket setup and the join in one call. This is the receiver we ran:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+)
+
+func main() {
+	group, err := net.ResolveUDPAddr("udp", "239.1.1.1:5353")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ResolveUDPAddr group: %v\n", err)
+		os.Exit(1)
+	}
+
+	conn, err := net.ListenMulticastUDP("udp", nil, group)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ListenMulticastUDP: %v\n", err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+
+	fmt.Println("Listening on 239.1.1.1:5353...")
+
+	buffer := make([]byte, 256)
+	for i := 0; i &lt; 10; i++ {
+		n, remoteAddr, err := conn.ReadFromUDP(buffer)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ReadFromUDP: %v\n", err)
+			break
+		}
+		fmt.Printf("Received from %s: %s\n", remoteAddr.String(), string(buffer[:n]))
+	}
+}</code></pre>
+
+<p class="site-block-paragraph">The third argument is the interface, and we passed <code>nil</code>. The Go docs say that with a nil interface, <code>ListenMulticastUDP</code> uses the system-assigned multicast interface. strace shows what that means on Linux: one join with interface 0.0.0.0, not one join per interface:</p>
+
+<pre><code class="language-text">4707  socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 4
+4707  setsockopt(4, SOL_SOCKET, SO_BROADCAST, [1], 4) = 0
+4707  setsockopt(4, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
+4707  bind(4, {sa_family=AF_INET, sin_port=htons(5353), sin_addr=inet_addr("0.0.0.0")}, 16) = 0
+4707  setsockopt(4, SOL_IP, IP_MULTICAST_LOOP, [0], 4) = 0
+4707  setsockopt(4, SOL_IP, IP_ADD_MEMBERSHIP, {imr_multiaddr=inet_addr("239.1.1.1"), imr_interface=inet_addr("0.0.0.0")}, 12) = 0</code></pre>
+
+<p class="site-block-paragraph">Two differences from the C receiver. First, Go passes a 12-byte option value where the C code passed 8, and the kernel accepted both sizes for the same <code>IP_ADD_MEMBERSHIP</code> option (both calls returned 0). Second, Go sets <code>IP_MULTICAST_LOOP</code> to 0 on the receiving socket. <code>ss</code> showed the socket bound to <code>0.0.0.0:5353</code>, <code>/proc/net/igmp</code> showed <code>010101EF</code> on <code>enp39s0</code> again, and the receiver got all 5 messages, this time with the sender's port:</p>
+
+<pre><code class="language-text">Listening on 239.1.1.1:5353...
+Received from 10.0.142.179:44348: Hello, multicast world!
+Received from 10.0.142.179:44348: Hello, multicast world!
+Received from 10.0.142.179:44348: Hello, multicast world!
+Received from 10.0.142.179:44348: Hello, multicast world!
+Received from 10.0.142.179:44348: Hello, multicast world!</code></pre>
+
+<h2>Sender side: multicast TTL</h2>
+
+<p class="site-block-paragraph">A sender does not join the group. It needs only a UDP socket and the group address as the destination. The outgoing TTL is set with <code>IP_MULTICAST_TTL</code>, which defaulted to 1 on our fresh socket. The standard library's <code>*net.UDPConn</code> has no <code>SetMulticastTTL</code> method. <code>SetMulticastTTL</code> exists on <code>ipv4.PacketConn</code> in <code>golang.org/x/net/ipv4</code>. Our sender sets the option on the raw file descriptor through <code>SyscallConn</code>:</p>
+
+<pre><code class="language-go">package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"syscall"
+	"time"
+)
+
+// setMulticastTTL sets IP_MULTICAST_TTL on the socket underneath a *net.UDPConn.
+// The standard library's *net.UDPConn has no SetMulticastTTL method, so we reach
+// the file descriptor through SyscallConn (golang.org/x/net/ipv4 offers the same
+// as ipv4.PacketConn.SetMulticastTTL).
+func setMulticastTTL(conn *net.UDPConn, ttl int) error {
+	rc, err := conn.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var serr error
+	err = rc.Control(func(fd uintptr) {
+		serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MULTICAST_TTL, ttl)
+	})
+	if err != nil {
+		return err
+	}
+	return serr
+}
+
+func main() {
+	addr, err := net.ResolveUDPAddr("udp", "239.1.1.1:5353")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ResolveUDPAddr: %v\n", err)
+		os.Exit(1)
+	}
+
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "DialUDP: %v\n", err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+
+	err = setMulticastTTL(conn, 2)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "SetMulticastTTL: %v\n", err)
+		os.Exit(1)
+	}
+
+	message := "Hello, multicast world!"
+	for i := 0; i &lt; 5; i++ {
+		_, err := conn.Write([]byte(message))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Write: %v\n", err)
+			break
+		}
+		fmt.Printf("Sent: %s\n", message)
+		time.Sleep(500 * time.Millisecond)
+	}
+}</code></pre>
+
+<p class="site-block-paragraph">strace confirms the option reached the kernel. It also shows Go setting <code>SO_BROADCAST</code> on its own and no membership call from the sender:</p>
+
+<pre><code class="language-text">4687  socket(AF_INET, SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK, IPPROTO_IP) = 4
+4687  setsockopt(4, SOL_SOCKET, SO_BROADCAST, [1], 4) = 0
+4687  connect(4, {sa_family=AF_INET, sin_port=htons(5353), sin_addr=inet_addr("239.1.1.1")}, 16) = 0
+4687  setsockopt(4, SOL_IP, IP_MULTICAST_TTL, [2], 4) = 0</code></pre>
+
+<p class="site-block-paragraph">Because every receiver in this run was on the same host, the run does not show how far a TTL of 2 carries a packet across a network. It shows only that the value was set.</p>
+
+<h2>Joining on a specific interface</h2>
+
+<p class="site-block-paragraph">Instead of <code>INADDR_ANY</code>, you can put a specific local address in <code>imr_interface</code>. The runner's card is called <code>enp39s0</code>, and there is no <code>eth0</code> on it (test 3b below). This receiver looks up the IPv4 address of the interface named on the command line with <code>getifaddrs</code> and keeps <code>eth0</code> only as a fallback:</p>
+
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &lt;unistd.h&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;arpa/inet.h&gt;
+#include &lt;net/if.h&gt;
+#include &lt;ifaddrs.h&gt;
+
+in_addr_t get_interface_addr(const char *ifname) {
+    struct ifaddrs *ifaddr, *ifa;
+    in_addr_t result = INADDR_NONE;
+
+    if (getifaddrs(&amp;ifaddr) == -1) {
+        perror("getifaddrs");
+        return INADDR_NONE;
+    }
+
+    for (ifa = ifaddr; ifa != NULL; ifa = ifa-&gt;ifa_next) {
+        if (ifa-&gt;ifa_addr == NULL) continue;
+        if (strcmp(ifa-&gt;ifa_name, ifname) == 0 &amp;&amp; ifa-&gt;ifa_addr-&gt;sa_family == AF_INET) {
+            struct sockaddr_in *sa = (struct sockaddr_in*)ifa-&gt;ifa_addr;
+            result = sa-&gt;sin_addr.s_addr;
+            break;
+        }
+    }
+
+    freeifaddrs(ifaddr);
+    return result;
+}
+
+int main(int argc, char **argv) {
+    /* Interface name from the command line; "eth0" only as a fallback,
+       because many machines name their NIC enp39s0, ens5, etc. */
+    const char *ifname = (argc &gt; 1) ? argv[1] : "eth0";
+
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock &lt; 0) {
+        perror("socket");
+        return 1;
+    }
+
+    int reuse = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &amp;reuse, sizeof(reuse));
+
+    struct sockaddr_in addr;
+    memset(&amp;addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons(5353);
+
+    if (bind(sock, (struct sockaddr*)&amp;addr, sizeof(addr)) &lt; 0) {
+        perror("bind");
+        close(sock);
+        return 1;
+    }
+
+    in_addr_t ifaddr = get_interface_addr(ifname);
+    if (ifaddr == INADDR_NONE) {
+        fprintf(stderr, "Could not find interface %s\n", ifname);
+        close(sock);
+        return 1;
+    }
+
+    struct ip_mreq mreq;
+    mreq.imr_multiaddr.s_addr = inet_addr("239.1.1.1");
+    mreq.imr_interface.s_addr = ifaddr;
+
+    if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, &amp;mreq, sizeof(mreq)) &lt; 0) {
+        perror("setsockopt IP_ADD_MEMBERSHIP");
+        close(sock);
+        return 1;
+    }
+
+    printf("Joined multicast group on interface %s\n", ifname);
+
+    char buffer[256];
+    struct sockaddr_in src;
+    socklen_t src_len = sizeof(src);
+
+    for (int i = 0; i &lt; 5; i++) {
+        int n = recvfrom(sock, buffer, sizeof(buffer) - 1, 0, (struct sockaddr*)&amp;src, &amp;src_len);
+        if (n &lt; 0) {
+            perror("recvfrom");
+            break;
+        }
+        buffer[n] = '\0';
+        printf("Received: %s\n", buffer);
+    }
+
+    close(sock);
+    return 0;
+}</code></pre>
+
+<p class="site-block-paragraph">run.sh takes the interface of the default route and passes it in:</p>
+
+<pre><code class="language-bash">IFACE=$(ip route show default | awk '{print $5; exit}')
+timeout 30 stdbuf -oL ./bin/recv_eth0 "$IFACE" &gt; logs/t3_recv.log 2&gt;&amp;1 &amp;
+timeout 20 ./bin/send_go</code></pre>
+
+<pre><code class="language-text">Joined multicast group on interface enp39s0
+Received: Hello, multicast world!
+Received: Hello, multicast world!
+Received: Hello, multicast world!
+Received: Hello, multicast world!
+Received: Hello, multicast world!</code></pre>
+
+<p class="site-block-paragraph">Run with no argument, it fell back to <code>eth0</code> and stopped:</p>
+
+<pre><code class="language-text">Could not find interface eth0
+exit=1</code></pre>
+
+<h2>Multicast loopback and receiving your own packets</h2>
+
+<p class="site-block-paragraph">On our runner a fresh socket reported <code>IP_MULTICAST_LOOP = 1</code>, so loopback was on by default, and every joined receiver got the sender's packets on the same machine.</p>
+
+<p class="site-block-paragraph">The Go receiver is a direct example. strace shows <code>ListenMulticastUDP</code> setting <code>IP_MULTICAST_LOOP</code> to 0 on the receiving socket, yet that receiver still got all 5 packets from the local sender, whose socket kept the default of 1.</p>
+
+<h2>Several receivers on one host</h2>
+
+<p class="site-block-paragraph">In test 4 we started the <code>INADDR_ANY</code> receiver and the interface receiver at the same time. Both bound <code>0.0.0.0:5353</code> with <code>SO_REUSEADDR</code> set, and both binds succeeded. <code>/proc/net/igmp</code> kept one entry for the group on <code>enp39s0</code>, with the Users column at 2:</p>
+
+<pre><code class="language-text">2	enp39s0   :     2      V3
+				010101EF     2 0:00000000		0
+				010000E0     1 0:00000000		0
+...
+recv_any=5 recv_eth0=5</code></pre>
+
+<p class="site-block-paragraph">Each socket got its own copy of all 5 datagrams.</p>
+
+<h2>Seeing the packets on the wire</h2>
+
+<p class="site-block-paragraph">To check that the sender transmits whether or not anyone has joined, test 6 ran tcpdump on <code>enp39s0</code> while no receiver was running:</p>
+
+<pre><code class="language-text">listening on enp39s0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:19:57.386249 IP 10.0.142.179.41519 &gt; 239.1.1.1.5353: 18533 updateMA [b2&amp;3=0x6c6c] [8301a] [28460q] [30060n] [29801au] [|domain]
+...
+5 packets captured
+5 packets received by filter
+0 packets dropped by kernel</code></pre>
+
+<p class="site-block-paragraph">All 5 packets left through <code>enp39s0</code>. tcpdump decoded them as garbled DNS because port 5353 is the multicast DNS port (RFC 6762). On our runner nothing else was listening on 5353 (<code>ss</code> printed no socket), so the choice did no harm, but a port not assigned to another protocol avoids that confusion.</p>
+
+<h2>Common mistakes</h2>
+
+<p class="site-block-paragraph"><strong>Treating a successful bind as a join.</strong> Binding to the port does not make the socket a member. Check the return value of the <code>IP_ADD_MEMBERSHIP</code> call (the strace lines above end in <code>= 0</code>) or the error from <code>ListenMulticastUDP</code>.</p>
+
+<p class="site-block-paragraph"><strong>Assuming a missing join always means silence.</strong> Test 7 showed that a non-member bound to the wildcard address receives the group's traffic as soon as any other socket on the host joins, because <code>IP_MULTICAST_ALL</code> defaults to 1. If a socket must receive only the groups it joined itself, set <code>IP_MULTICAST_ALL</code> to 0 on it, as in test 7c.</p>
+
+<p class="site-block-paragraph"><strong>Expecting loopback to be off.</strong> On our runner it was on by default, and setting it to 0 on a receiver did not stop that receiver from getting local traffic.</p>
+
+<p class="site-block-paragraph"><strong>Hardcoding an interface name.</strong> <code>eth0</code> did not exist on the runner. Take the name from configuration or the routing table, as run.sh does.</p>
+
+<p class="site-block-paragraph"><strong>Expecting nil in ListenMulticastUDP to mean every interface.</strong> strace showed a single join with interface 0.0.0.0, and it landed on <code>enp39s0</code>. Pass a <code>*net.Interface</code> if you need a particular card.</p>
+
+<p class="site-block-paragraph"><strong>Calling SetMulticastTTL on a net.UDPConn.</strong> The method is not there. Use <code>golang.org/x/net/ipv4</code> or set <code>IP_MULTICAST_TTL</code> through <code>SyscallConn</code> as our sender does.</p>
+
+<p class="site-block-paragraph"><strong>Picking a test address from the wrong block.</strong> RFC 5771 assigns 239/8 as the Administratively Scoped Block. Our examples used 239.1.1.1 from that block.</p>
+
+<h2>Related reading</h2>
+
+<p class="site-block-paragraph">Multicast receivers are ordinary UDP sockets, so the basics carry over. For the plain socket setup, see <a href="/notOnlyHttp/tcp-udp-socket.html">our page on TCP and UDP sockets</a>. For what happens when datagrams arrive faster than the program reads them, see <a href="/notOnlyHttp/udp-receive-buffer-overflow-packet-loss.html">UDP receive buffer overflow and packet loss detection</a>, and for payload size, <a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP datagram size limits and fragmentation</a>. More socket and protocol articles are in the <a href="/category/not-only-http/">Not only HTTP</a> category.</p>
+
+<h2>FAQ</h2>
+
+<h3>Do I need to join a multicast group if I only want to send?</h3>
+
+<p class="site-block-paragraph">No. The strace of our Go sender shows no membership call, and in test 6 tcpdump captured all 5 packets on <code>enp39s0</code> with no receiver joined.</p>
+
+<h3>What happens if multiple sockets on the same machine join the same multicast group?</h3>
+
+<p class="site-block-paragraph">In test 4 two sockets joined 239.1.1.1 on the same port, <code>/proc/net/igmp</code> showed Users at 2, and each socket received all 5 datagrams.</p>
+
+<h3>Can I leave a multicast group?</h3>
+
+<p class="site-block-paragraph">The run did not call an explicit leave option. What it does show: after all receivers exited, the group entry was gone from <code>/proc/net/igmp</code>, so closing the socket removed the membership.</p>
+
+<h3>Will my sender and receiver on the same machine see each other's packets?</h3>
+
+<p class="site-block-paragraph">On our runner, yes. A fresh socket had <code>IP_MULTICAST_LOOP = 1</code>, and every joined local receiver got every packet. Setting it to 0 on a receiver did not stop local delivery: the Go receiver set it to 0 on itself and still received everything from the local sender.</p>
+
+<h3>How do I know if a multicast receiver is actually receiving packets?</h3>
+
+<p class="site-block-paragraph">Check three things, as we did: the join call returns 0 (strace or the error value), the group appears on the expected interface in <code>/proc/net/igmp</code>, and tcpdump on that interface shows the packets. Then count what the program prints against what the sender sent.</p>
+
+<h3>Which interface does a join with INADDR_ANY use?</h3>
+
+<p class="site-block-paragraph">On our runner, both the C join with <code>INADDR_ANY</code> and Go's nil-interface join landed on <code>enp39s0</code>, the interface of the default route. To choose the interface yourself, put its address in <code>imr_interface</code> as block 3 does.</p>
+
+<h2>Sources</h2>
+<ul><li><a href="https://pkg.go.dev/net">net package - net - Go Packages</a></li><li><a href="https://pkg.go.dev/golang.org/x/net/ipv4">ipv4 package - golang.org/x/net/ipv4 - Go Packages</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc5771.html">RFC 5771: IANA Guidelines for IPv4 Multicast Address Assignments</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc6762.html">RFC 6762: Multicast DNS</a></li></ul>
+</div>
+<section class="cb-related" aria-label="Further reading"><h2>Continue reading</h2><ul><li><a href="/notOnlyHttp/udp-datagram-size-fragmentation-example.html">UDP Datagram Size Limits and Fragmentation: When Packets Break</a></li><li><a href="/notOnlyHttp/tcp-udp-socket.html">TCP vs UDP in Go: runnable echo server examples</a></li></ul><p><a href="/category/not-only-http/">More in Sockets and File Transfer</a> . <a href="/articles.html">Browse all programming articles</a></p></section>
+</main>
+<footer class="cb-footer"><nav aria-label="Footer"><a href="/articles.html">All articles</a><a href="/about.html">About the author</a><a href="/my-service.html">Services</a><a href="/contact-me.html">Contact</a><a href="/privacy-policy.html">Privacy</a><a href="/accessibility-statement.html">Accessibility</a></nav><p>Code Beneath . Programming beneath the frameworks.</p></footer>
+</div>
+<script src="/assets/js/static-navigation.js" defer></script>
+<script src="/assets/vendor/cdnjs/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+</body>
+</html>

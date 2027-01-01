@@ -41,6 +41,7 @@ The measured articles carry code we compiled and ran on Linux, with the output, 
 - [HTTP ETag and Conditional Requests: If-None-Match and 304 Responses](https://codebeneath.com/handlingHttpRequest/http-etag-conditional-request-304-example.html): An HTTP ETag example with If-None-Match and 304 Not Modified in Go and Flask: we ran curl against both and tested W/ tags, * and a PUT that changes the ETag.
 - [Using tcpdump to Capture and Inspect TCP Three-Way Handshake](https://codebeneath.com/recommendedTools/tcpdump-capture-tcp-handshake-inspection.html): A tcpdump example of the TCP three way handshake (SYN, SYN-ACK, ACK) captured on loopback, plus an RST from a closed port and 11 SYNs when SYNs were dropped.
 - [TCP TIME_WAIT State and Connection Reuse: Why Bind Fails After Close](https://codebeneath.com/notOnlyHttp/tcp-time-wait-port-reuse-so-reuseaddr.html): On Linux, a server's TCP TIME_WAIT connection made bind fail with Address already in use; setting SO_REUSEADDR let our C example rebind the same port at once.
+- [UDP Multicast Groups and Membership Joins: Filtering Packets by Group](https://codebeneath.com/notOnlyHttp/udp-multicast-join-group-filtering-example.html): We ran UDP multicast group joins with ip_mreq in C and Go on Linux: strace, /proc/net/igmp, and why a socket that never joined still got packets.
 
 ## Author
 - [About Code Beneath](https://codebeneath.com/about.html): Meet the developer behind Code Beneath, with experience in C, C++, Java, databases, hardware access and large enterprise systems.
